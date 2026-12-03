@@ -126,11 +126,13 @@ svg.ch{display:block;width:100%;height:auto;touch-action:pan-y}
   <header>
     <div class="top"><h1>매매 대시보드</h1><span class="gen" id="gen"></span></div>
     <nav id="nav">
+      <button data-t="fav">즐겨찾기</button>
       <button data-t="today" class="on">오늘</button>
       <button data-t="buy">매수추천</button>
       <button data-t="sell">매도추천</button>
-      <button data-t="fav">즐겨찾기</button>
-      <button data-t="style">단타·장투</button>
+      <button data-t="k_dan">단타형</button>
+      <button data-t="k_swing">스윙형</button>
+      <button data-t="k_jang">장투형</button>
       <button data-t="disc">발굴</button>
       <button data-t="all">전체 종목</button>
       <button data-t="flow">시장·수급</button>
@@ -142,7 +144,9 @@ svg.ch{display:block;width:100%;height:auto;touch-action:pan-y}
   <section id="buy"></section>
   <section id="sell"></section>
   <section id="fav"></section>
-  <section id="style"></section>
+  <section id="k_dan"></section>
+  <section id="k_swing"></section>
+  <section id="k_jang"></section>
   <section id="disc"></section>
   <section id="all"></section>
   <section id="flow"></section>
@@ -156,13 +160,14 @@ svg.ch{display:block;width:100%;height:auto;touch-action:pan-y}
 const ENC=/*__ENC__*/null;
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-let D=null;
+let D=null,KEY=null,SIM=null;
 
 /* ── 복호화 ── */
 const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 async function decrypt(pw){
   const base=await crypto.subtle.importKey("raw",new TextEncoder().encode(pw),"PBKDF2",false,["deriveKey"]);
   const key=await crypto.subtle.deriveKey({name:"PBKDF2",salt:b64(ENC.salt),iterations:ENC.iter,hash:"SHA-256"},base,{name:"AES-GCM",length:256},false,["decrypt"]);
+  KEY=key;
   const gz=await crypto.subtle.decrypt({name:"AES-GCM",iv:b64(ENC.iv)},key,b64(ENC.ct));
   const txt=await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
   return JSON.parse(txt);
@@ -301,7 +306,9 @@ function renderSell(){
   h+=`<h2>강한 매도 <span class="cnt">${sells.length}개</span></h2>`;
   h+=sells.length?`<div class="grid">${sells.map(s=>`<div class="card alert sell click" data-c="${esc(s.code)}">${head(s)}<div class="sig"><div class="row"><span>매도 점수</span><b class="num down">${s.virt.score}점</b></div>${chkList(s.virt.items,s.market,true)}<div class="plan"><b>보유 중이라면 (직장인용)</b><ul><li>다음 거래일 시가 매도 예약, 또는 오늘 저가 ${fmt(s.chart.l.at(-1),s.market)} 이탈 시 매도 감시주문</li><li>반등을 기다리며 버티지 않기 (리버모어·돌팬티: 원칙대로 매도)</li></ul></div></div></div>`).join("")}</div>`:`<div class="empty">조건에 맞는 강한 매도 종목이 없어요</div>`;
   h+=`<h2>매도 주의 <span class="cnt">${warn.length}개</span></h2><div class="note">${warn.map(s=>`<a href="#" data-c="${esc(s.code)}">${esc(s.name)} (${s.virt.score}점)</a>`).join(" · ")||"-"}</div>`;
-  h+=`<h2>전체 매도 점수 <span class="cnt">높은 순 상위 150개</span></h2><div class="tw"><table><thead><tr><th>종목</th><th>시장</th><th>현재가</th><th>등락</th><th>매도 점수</th><th>충족 규칙</th></tr></thead><tbody>${all.slice().sort((a,b)=>(b.virt?.score||0)-(a.virt?.score||0)).slice(0,150).map(s=>`<tr data-c="${esc(s.code)}" style="cursor:pointer"><td><b>${esc(s.name)}</b></td><td>${s.market==="KR"?"🇰🇷 국장":"🇺🇸 미장"}</td><td class="num">${fmt(s.price,s.market)}</td><td class="num">${pct(s.chg)}</td><td class="num ${s.virt?.score>=3.5?"down":""}">${s.virt?.score??"-"}</td><td style="white-space:normal;text-align:left;font-size:12px">${(s.virt?.items||[]).filter(i=>i.hit).map(i=>esc(i.rule)).join(", ")||"-"}</td></tr>`).join("")}</tbody></table></div>`;
+  h+=`<h2>전체 매도 점수 <span class="cnt">높은 순 상위 150개</span></h2><div class="tw"><table><thead><tr><th>종목</th><th>시장</th><th>현재가</th><th>등락</th><th>매도 점수</th></tr></thead><tbody>${all.slice().sort((a,b)=>(b.virt?.score||0)-(a.virt?.score||0)).slice(0,150).map(s=>{const hits=(s.virt?.items||[]).filter(i=>i.hit);
+    return `<tr data-c="${esc(s.code)}" style="cursor:pointer"><td style="border-bottom:0"><b>${esc(s.name)}</b></td><td style="border-bottom:0">${s.market==="KR"?"🇰🇷 국장":"🇺🇸 미장"}</td><td class="num" style="border-bottom:0">${fmt(s.price,s.market)}</td><td class="num" style="border-bottom:0">${pct(s.chg)}</td><td class="num ${s.virt?.score>=3.5?"down":""}" style="border-bottom:0"><b>${s.virt?.score??"-"}</b></td></tr>
+<tr data-c="${esc(s.code)}" style="cursor:pointer"><td colspan="5" style="white-space:normal;text-align:left;padding-top:0">${hits.map(i=>`<span class="tag" style="margin:2px 4px 2px 0;font-size:12px;color:var(--ink)">${esc(i.rule)} <span class="muted">${esc(i.src)}</span></span>`).join("")||'<span class="muted">충족 규칙 없음</span>'}</td></tr>`}).join("")}</tbody></table></div>`;
   $("#sell").innerHTML=h;bindFilter("bfs",renderSell);
 }
 function links(s){const c=encodeURIComponent(s.code),n=encodeURIComponent(s.name);
@@ -326,17 +333,24 @@ function renderFav(){
 }
 
 /* ── 탭: 단타·장투 ── */
-function renderStyle(){
-  const g={단타형:[],스윙형:[],장투형:[]};D.stocks.forEach(s=>{if(s.style)g[s.style.kind].push(s)});
-  const desc={단타형:"변동이 크고 거래가 몰리는 종목. 장중 대응이 필요해 직장인에겐 어려워요. 하려면 종가배팅이나 예약주문으로만.",
-    스윙형:"며칠~몇 주 보유. 매일 저녁 확인하고 예약주문으로 대응하기 좋아 직장인에게 가장 현실적이에요.",
-    장투형:"변동이 작고 장기 우상향·배당·대형주. 사두고 200일선·월 단위로 점검. 직장인에게 가장 편해요."};
-  const card=s=>`<div class="card click" data-c="${esc(s.code)}" style="padding:10px 12px"><div class="row"><div>${starBtn(s)}<b>${esc(s.name)}</b>${ctry(s)}</div><span class="num">${pct(s.chg)}</span></div>
-<div class="reason">${(s.style.kind==="장투형"?s.style.lr:s.style.kind==="단타형"?s.style.dr:[...s.style.dr.slice(0,2),...s.style.lr.slice(0,2)]).map(esc).join(" · ")||"-"}</div>
-<div class="reason num">일변동 ${s.style.adr}% · 연변동성 ${s.style.vol}% · 1년 ${s.style.r1y>0?"+":""}${s.style.r1y}% · 최대낙폭 ${s.style.mdd}%</div></div>`;
-  $("#style").innerHTML=`<div class="note">종목의 성격을 숫자로 나눴어요. 단타 점수(변동폭·급등 횟수·인기 순위·거래대금)와 장투 점수(ETF·낮은 변동성·배당·대형주·200일선 상승·1년 수익·낙폭)를 비교해요. <b>직장인이라 장중 대응이 어렵다면 스윙형·장투형 위주</b>로 보세요.</div>
-<div class="cols3">${["장투형","스윙형","단타형"].map(k=>`<div><h2><span class="kind ${k}">${k}</span> <span class="cnt">${g[k].length}개</span></h2><div class="note">${desc[k]}</div><div style="display:grid;gap:8px">${g[k].sort((a,b)=>k==="단타형"?b.style.d-a.style.d:b.style.l-a.style.l).map(card).join("")||'<div class="empty">없음</div>'}</div></div>`).join("")}</div>`;
+const KDESC={단타형:"변동이 크고 거래가 몰리는 종목이에요. 장중 대응이 필요해 직장인에겐 어려워요. 하려면 종가배팅(NXT 18~20시)이나 예약주문으로만 하세요.",
+  스윙형:"며칠~몇 주 보유하는 종목이에요. 매일 저녁 확인하고 예약주문으로 대응하기 좋아 직장인에게 가장 현실적이에요.",
+  장투형:"변동이 작고 장기 우상향·배당·대형주예요. 사두고 200일선·월 단위로 점검하면 돼요. 직장인에게 가장 편해요."};
+function renderKind(kind,id){
+  const all=D.stocks.filter(s=>s.style&&s.style.kind===kind).filter(s=>bf.m==="all"||s.market===bf.m)
+    .sort((a,b)=>(b.signals.length-a.signals.length)||(kind==="단타형"?b.style.d-a.style.d:b.style.l-a.style.l));
+  const sig=all.filter(s=>s.signals.length);
+  const row=s=>`<tr data-c="${esc(s.code)}" style="cursor:pointer"><td>${starBtn(s)}<b>${esc(s.name)}</b> ${ctry(s)}</td><td class="num">${fmt(s.price,s.market)}</td><td class="num">${pct(s.chg)}</td>
+<td style="white-space:normal;text-align:left;font-size:12px">${(kind==="장투형"?s.style.lr:kind==="단타형"?s.style.dr:[...s.style.dr.slice(0,2),...s.style.lr.slice(0,2)]).map(esc).join(" · ")}</td>
+<td class="num">${s.style.adr}%</td><td class="num">${s.style.r1y>0?"+":""}${s.style.r1y}%</td><td class="num">${s.style.mdd}%</td>
+<td>${s.signals.map(g=>`<span class="g ${g.grade}" style="width:20px;height:20px;font-size:11px">${g.grade}</span> ${esc(g.short)}`).join("<br>")||(s.virt&&s.virt.level?`<span class="lvl sell">${s.virt.level}</span>`:"-")}</td></tr>`;
+  $("#"+id).innerHTML=`<h2><span class="kind ${kind}">${kind}</span> <span class="cnt">${all.length}개 · 매수 신호 ${sig.length}개</span></h2><div class="note">${KDESC[kind]}<br>분류 기준: 단타 점수(하루 변동폭·급등 횟수·인기 순위·거래대금) vs 장투 점수(ETF·낮은 변동성·배당·대형주·200일선 상승·1년 수익·낙폭).</div>
+${`<div class="seg" id="kf_${id}">${[["all","전체 시장"],["KR","🇰🇷 국장"],["US","🇺🇸 미장"]].map(([v,t])=>`<button data-g="m" data-v="${v}" class="${bf.m===v?"on":""}">${t}</button>`).join("")}</div>`}
+${sig.length?`<h2>이 성격의 매수 신호 종목</h2><div class="grid">${sig.slice(0,24).map(s=>`<div class="card click" data-c="${esc(s.code)}">${head(s)}${consensus(s)}${s.signals.map(x=>sigBlock(s,x)).join("")}</div>`).join("")}</div>`:""}
+<h2>전체 목록 <span class="cnt">${all.length>300?"상위 300개":""}</span></h2><div class="tw"><table><thead><tr><th>종목</th><th>현재가</th><th>등락</th><th>근거</th><th>일변동</th><th>1년</th><th>최대낙폭</th><th>신호</th></tr></thead><tbody>${all.slice(0,300).map(row).join("")}</tbody></table></div>`;
+  const el=document.getElementById("kf_"+id);if(el)el.onclick=e=>{const t=e.target.dataset;if(!t.g)return;bf.m=t.v;renderStyle()};
 }
+function renderStyle(){renderKind("단타형","k_dan");renderKind("스윙형","k_swing");renderKind("장투형","k_jang")}
 
 /* ── 탭: 발굴 ── */
 function renderDisc(){
@@ -397,14 +411,66 @@ function renderFlow(){
   $("#flow").innerHTML=h;
 }
 
+/* ── 시뮬레이터 ── */
+async function loadSim(){
+  if(SIM)return SIM;
+  const e=await (await fetch("bt.json",{cache:"no-store"})).json();
+  const gz=await crypto.subtle.decrypt({name:"AES-GCM",iv:b64(e.iv)},KEY,b64(e.ct));
+  SIM=JSON.parse(await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream("gzip"))).text());return SIM}
+function simHTML(){
+  return `<h2>종목 시뮬레이션 <span class="cnt">내가 이 종목을 이 규칙대로 매매했다면?</span></h2>
+<div class="card"><div style="display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">
+<label class="reason">종목<input id="sq" list="sl" placeholder="종목명 또는 코드" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)"></label>
+<datalist id="sl">${D.stocks.map(x=>`<option value="${esc(x.name)} (${esc(x.code)})">`).join("")}</datalist>
+<label class="reason">전략<select id="ss" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)"><option value="best">전략별 비교 (전부)</option><option value="mix">전체 전략 합산 (먼저 온 신호)</option>${D.catalog.strategies.map(c=>`<option value="${c.key}">${esc(c.short)}</option>`).join("")}</select></label>
+<label class="reason">기간<select id="sp" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)"><option value="0">약 3년</option><option value="1">약 2년</option><option value="2">약 1년</option></select></label>
+<label class="reason">시작 금액<input id="sc" type="number" value="${D.account.krw||10000000}" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)"></label>
+<label class="reason">1회 위험 %<input id="sr" type="number" step="0.1" value="1" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)"></label>
+</div><button class="btn" id="sgo" style="max-width:200px">시뮬레이션</button>
+<div class="note">매번 손절 시 '시작 금액 × 위험%'가 아니라 그때 잔고의 위험%만 잃도록 수량을 맞춘다고 가정해요 (복리). 같은 종목엔 한 번에 한 포지션만. 거래비용 포함, 세금·슬리피지는 제외.</div></div>
+<div id="sout"></div>`}
+function simRun(trades,start,cap,risk){let eq=cap,peak=cap,mdd=0,last="",n=0,w=0,days=0;const curve=[[start,cap]],used=[];
+  trades.filter(t=>t[0]>=start).sort((a,b)=>a[0].localeCompare(b[0])).forEach(t=>{if(t[0]<=last)return;
+    eq*=1+risk/100*t[2];eq=Math.max(eq,0);peak=Math.max(peak,eq);mdd=Math.min(mdd,eq/peak-1);last=t[1];n++;if(t[2]>0)w++;days+=t[4];curve.push([t[1],eq]);used.push(t)});
+  return {eq,ret:(eq/cap-1)*100,mdd:mdd*100,n,win:n?w/n*100:0,days:n?days/n:0,curve,used}}
+function eqSVG(curve,cap){if(curve.length<2)return"";const W=640,H=160,mx=Math.max(...curve.map(c=>c[1])),mn=Math.min(...curve.map(c=>c[1]));
+  const y=v=>8+(mx-v)/((mx-mn)||1)*(H-16),pts=curve.map((c,i)=>`${(i/(curve.length-1)*W).toFixed(1)},${y(c[1]).toFixed(1)}`).join(" ");
+  return `<svg viewBox="0 0 ${W} ${H}" class="ch"><line x1="0" x2="${W}" y1="${y(cap)}" y2="${y(cap)}" stroke="var(--line)" stroke-dasharray="4 4"/><polyline points="${pts}" fill="none" stroke="${curve.at(-1)[1]>=cap?"var(--up)":"var(--down)"}" stroke-width="2"/></svg>`}
+async function simGo(){
+  const out=$("#sout");out.innerHTML=`<div class="note">불러오는 중…</div>`;
+  let sim;try{sim=await loadSim()}catch(e){out.innerHTML=`<div class="empty">시뮬레이션 데이터를 불러오지 못했어요 (${esc(e.message)})</div>`;return}
+  const qv=$("#sq").value.trim(),m=qv.match(/\(([^)]+)\)$/),code=m?m[1]:(D.stocks.find(x=>x.name===qv||x.code===qv)||{}).code;
+  const st=D.stocks.find(x=>x.code===code);if(!st){out.innerHTML=`<div class="empty">목록에서 종목을 골라 주세요</div>`;return}
+  const per=+$("#sp").value,cap=+$("#sc").value||10000000,risk=+$("#sr").value||1,px=sim.px[code],T=sim.trades[code]||{};
+  const start=px.d[per],bh=(px.c[3]/px.c[per]-1)*100,mk=st.market;
+  const money=v=>mk==="KR"?Math.round(v).toLocaleString()+"원":"$"+Math.round(v).toLocaleString();
+  const why=t=>sim.why[t[5]]||"";
+  const res=D.catalog.strategies.map(c=>({c,r:simRun(T[c.key]||[],start,cap,risk)}));
+  const mixAll=[].concat(...D.catalog.strategies.map(c=>(T[c.key]||[]).map(t=>[...t,c.short])));
+  const sel=$("#ss").value;
+  let h=`<div class="card" style="margin-top:12px">${head(st)}<div class="reason">기간 ${ymd(start)} ~ ${ymd(px.d[3])} · 그냥 사서 보유했다면 <b>${pct(bh)}</b></div></div>`;
+  const detailOf=(r,label)=>`<div class="lv num" style="grid-template-columns:repeat(auto-fit,minmax(120px,1fr))"><div><b>최종 금액</b>${money(r.eq)}</div><div><b>수익률</b>${pct(r.ret)}</div><div><b>매매 횟수</b>${r.n}회</div><div><b>승률</b>${r.win.toFixed(0)}%</div><div><b>최대 낙폭</b>${r.mdd.toFixed(1)}%</div><div><b>평균 보유</b>${r.days.toFixed(0)}일</div></div>${eqSVG(r.curve,cap)}
+<div class="tw"><table><thead><tr><th>진입</th><th>청산</th>${label?"<th>전략</th>":""}<th>사유</th><th>수익률</th><th>R</th></tr></thead><tbody>${r.used.slice().reverse().map(t=>`<tr><td>${ymd(t[0])}</td><td>${ymd(t[1])}</td>${label?`<td>${esc(t[6]||"")}</td>`:""}<td>${esc(why(t))}</td><td class="num">${pct(t[3])}</td><td class="num ${t[2]>0?"up":"down"}">${t[2]}</td></tr>`).join("")||'<tr><td colspan="6" class="muted">이 기간 신호 없음</td></tr>'}</tbody></table></div>`;
+  if(sel==="best"){
+    const rs=res.slice().sort((a,b)=>b.r.ret-a.r.ret);
+    h+=`<h2>전략별 결과 <span class="cnt">수익률 높은 순 · 누르면 거래 내역</span></h2><div class="tw"><table><thead><tr><th>전략</th><th>최종 금액</th><th>수익률</th><th>보유 대비</th><th>매매</th><th>승률</th><th>최대낙폭</th></tr></thead><tbody>${rs.map(x=>`<tr data-sk="${x.c.key}" style="cursor:pointer"><td>${esc(x.c.short)}</td><td class="num">${money(x.r.eq)}</td><td class="num">${pct(x.r.ret)}</td><td class="num">${pct(x.r.ret-bh)}</td><td class="num">${x.r.n}</td><td class="num">${x.r.n?x.r.win.toFixed(0)+"%":"-"}</td><td class="num">${x.r.mdd.toFixed(1)}%</td></tr>`).join("")}</tbody></table></div><div id="sdet"></div>`;
+    out.innerHTML=h;
+    out.querySelectorAll("[data-sk]").forEach(tr=>tr.onclick=()=>{const x=res.find(y=>y.c.key===tr.dataset.sk);$("#sdet").innerHTML=`<h2>${esc(x.c.short)}</h2>${detailOf(x.r)}`});
+  }else{
+    const r=sel==="mix"?simRun(mixAll,start,cap,risk):res.find(x=>x.c.key===sel).r;
+    h+=`<h2>${sel==="mix"?"전체 전략 합산":esc(D.catalog.strategies.find(c=>c.key===sel).short)}</h2>${detailOf(r,sel==="mix")}`;out.innerHTML=h;
+  }
+}
+
 /* ── 탭: 백테스트 ── */
 function renderBT(){
   const cell=b=>b&&b.n?`<td class="num">${b.n}</td><td class="num">${b.win}%</td><td class="num ${b.avgR>0?"up":"down"}">${b.avgR}</td><td class="num">${b.sumR}</td><td class="num">${b.pf??"-"}</td><td class="num">${b.mdd}R</td><td class="num">${b.days}일</td>`:`<td colspan="7" class="muted">거래 없음</td>`;
   const tb=(key,label)=>`<div class="tw" style="margin-bottom:12px"><table><thead><tr><th>${label}</th><th>거래</th><th>승률</th><th>평균R</th><th>합계R</th><th>PF</th><th>최대낙폭</th><th>평균보유</th></tr></thead><tbody>${D.catalog.strategies.map(c=>`<tr><td>${esc(c.short)}</td>${cell(D.bt_summary[c.key][key])}</tr>`).join("")}</tbody></table></div>`;
-  $("#bt").innerHTML=`<h2>전략별 성과 <span class="cnt">내 종목 ${D.stocks.length}개 · 최근 약 ${D.bt_days}거래일</span></h2>
+  $("#bt").innerHTML=simHTML()+`<h2>전략별 성과 (전체 종목 합산) <span class="cnt">내 종목 ${D.stocks.length}개 · 최근 약 ${D.bt_days}거래일</span></h2>
 <div class="note">신호 다음날 시가 진입, 거래비용 반영. <b>R</b> = 손절 한 번에 잃는 금액. 평균 +0.3R이면 매매 1번에 위험금액의 30%를 번 셈. <b>PF</b> = 총이익÷총손실(1 넘으면 이익). 거래 30회 미만은 믿기 어려워요. 수급 데이터는 과거치가 없어 백테스트에서 빠집니다.</div>
 ${tb("all","전체")}<h2>진입 시 장세별 <span class="cnt">돈타쿠 규칙 검증</span></h2>${tb("up","상승장")}${tb("side","횡보장")}${tb("down","하락장")}
 <h2>200일선 필터 <span class="cnt">슈퍼트레이더 규칙 검증</span></h2>${tb("a200","200일선 위")}${tb("b200","200일선 아래")}`;
+  $("#sgo").onclick=simGo;
 }
 
 /* ── 탭: 규칙 ── */
@@ -417,9 +483,12 @@ function renderRules(){
 }
 
 /* ── 렌더 ── */
+function showTab(t){document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.t===t));
+  document.querySelectorAll("section").forEach(x=>x.classList.toggle("on",x.id===t))}
 function render(){
   $("#gen").textContent=`${D.generated} 갱신`;
   renderToday();renderBuy();renderSell();renderFav();renderStyle();renderDisc();renderAll();renderFlow();renderBT();renderRules();
+  if(fav.list().length)showTab("fav");
   $("#foot").innerHTML=`${D.errors.length?`<details><summary>데이터 오류 ${D.errors.length}건</summary><ul>${D.errors.map(e=>`<li>${esc(e)}</li>`).join("")}</ul></details>`:""}
 <p>이 페이지는 정해 둔 규칙이 충족됐는지만 보여줍니다. 매수·매도 결정과 결과는 본인 책임이에요. 과거 성과는 미래 수익을 보장하지 않습니다.</p>
 <p><a href="#" id="lo">이 기기에서 로그아웃</a></p>`;

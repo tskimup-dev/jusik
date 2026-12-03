@@ -29,15 +29,22 @@ ROOT = Path(__file__).resolve().parents[1]
 KST = timezone(timedelta(hours=9))
 
 
+_KEY = {}
+
+
 def encrypt(payload: bytes, password: str) -> dict:
+    """같은 비밀번호·솔트로 파생한 키를 재사용 (브라우저도 한 번만 파생)"""
     from cryptography.hazmat.primitives import hashes
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
     from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
-    salt, iv, it = os.urandom(16), os.urandom(12), 250_000
-    key = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=salt, iterations=it).derive(password.encode())
-    ct = AESGCM(key).encrypt(iv, payload, None)
+    it = 250_000
+    if not _KEY:
+        _KEY["salt"] = os.urandom(16)
+        _KEY["key"] = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=_KEY["salt"], iterations=it).derive(password.encode())
+    iv = os.urandom(12)
+    ct = AESGCM(_KEY["key"]).encrypt(iv, payload, None)
     b64 = lambda b: base64.b64encode(b).decode()  # noqa: E731
-    return {"v": 1, "iter": it, "salt": b64(salt), "iv": b64(iv), "ct": b64(ct)}
+    return {"v": 1, "iter": it, "salt": b64(_KEY["salt"]), "iv": b64(iv), "ct": b64(ct)}
 
 
 def load_portfolio(demo):
@@ -184,6 +191,8 @@ def main():
     print(f"분석 대상: 핵심 {n_core}개 + 지수 구성 {len(items) - n_core}개")
 
     stocks, bt_all = [], {s.key: [] for s in ALL}
+    sim = {"trades": {}, "px": {}}
+    why_codes = {}
     for n, it in enumerate(items):
         mkt = it.get("market", "KR")
         light = bool(it.get("_u"))
@@ -241,6 +250,14 @@ def main():
                     t["name"] = res["name"]
                 bt_all[s.key] += trs
                 res["backtest"][s.key] = {"stats": backtest.stats(trs), "trades": [] if light else trs[-12:]}
+                if trs:
+                    sim["trades"].setdefault(it["code"], {})[s.key] = [
+                        [t["in"], t["out"], t["R"], t["ret"], t["days"], why_codes.setdefault(t["why"], len(why_codes))]
+                        for t in trs]
+            cc = B["c"]
+            lb = len(cc) - 1
+            sim["px"][it["code"]] = {"d": [B["bars"][max(0, lb - k)]["d"] for k in (bt_days, 500, 250, 0)],
+                                     "c": [round(cc[max(0, lb - k)], 4) for k in (bt_days, 500, 250, 0)]}
             if light and not res["signals"] and not res["virt"]["level"]:
                 res["chart"] = None  # 용량 절약: 신호 없는 지수 종목은 차트 생략
             stocks.append(res)
@@ -287,11 +304,16 @@ def main():
     }
     raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
     enc = encrypt(gzip.compress(raw), pw)
+    sim["why"] = {v: k for k, v in why_codes.items()}
+    simraw = json.dumps(sim, ensure_ascii=False, separators=(",", ":")).encode()
+    sim_enc = encrypt(gzip.compress(simraw), pw)
     tpl = (ROOT / "template" / "index.html").read_text(encoding="utf-8")
     html = tpl.replace("/*__ENC__*/null", json.dumps(enc))
     out = ROOT / "site"
     out.mkdir(exist_ok=True)
     (out / "index.html").write_text(html, encoding="utf-8")
+    (out / "bt.json").write_text(json.dumps(sim_enc), encoding="utf-8")
+    print(f"시뮬레이션 데이터: 원본 {len(simraw) // 1024}KB → site/bt.json")
     (out / ".nojekyll").write_text("")
     (out / "robots.txt").write_text("User-agent: *\nDisallow: /\n")
     print(f"공시: {sum(1 for x in stocks if x.get('filings'))}개 종목 (DART 키 {'있음' if os.environ.get('DART_API_KEY') else '없음 → 국내 공시 생략'})")
