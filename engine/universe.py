@@ -79,10 +79,53 @@ NAVER = {
 
 
 # ───────── 국내 대체: 시가총액 상위 종목의 네이버 종목 페이지에서 직접 계산 ─────────
+def _num(v):
+    m = re.search(r"-?[\d,]*\.?\d+", str(v))
+    return float(m.group(0).replace(",", "")) if m else None
+
+
+def _integration(code):
+    """네이버 모바일 종목 종합정보에서 (배당수익률, 외인소진율)"""
+    div = frg = None
+    try:
+        js = _get(f"https://m.stock.naver.com/api/stock/{code}/integration").json()
+    except Exception:  # noqa: BLE001
+        return None, None
+    stack = [js]
+    while stack:
+        o = stack.pop()
+        if isinstance(o, dict):
+            k = str(o.get("key", "")) + str(o.get("code", ""))
+            if "value" in o:
+                if div is None and ("배당수익률" in k or "dividendYield" in k):
+                    div = _num(o["value"])
+                if frg is None and ("외인소진율" in k or "외국인소진율" in k or "foreignRate" in k):
+                    frg = _num(o["value"])
+            stack.extend(o.values())
+        elif isinstance(o, list):
+            stack.extend(o)
+    return div, frg
+
+
+def _frgn_hold(code):
+    """외국인·기관 매매 페이지 첫 줄의 외국인 보유율"""
+    try:
+        from bs4 import BeautifulSoup
+        r = _get(f"https://finance.naver.com/item/frgn.naver?code={code}")
+        r.encoding = "euc-kr"
+        for tr in BeautifulSoup(r.text, "html.parser").select("table.type2 tr"):
+            tds = [td.get_text(strip=True) for td in tr.find_all("td")]
+            if len(tds) >= 9 and re.match(r"\d{4}\.\d{2}\.\d{2}", tds[0]):
+                return _num(tds[8])
+    except Exception:  # noqa: BLE001
+        pass
+    return None
+
+
 class NaverScan:
     """시총 상위 풀에서 배당수익률·외국인 소진율·상장 기간을 읽어 순위를 만듦"""
 
-    def __init__(self, pool_size=120, log=print):
+    def __init__(self, pool_size=100, log=print):
         pool, _ = _naver_list(NAVER["kr_pool"], "KR", pool_size)
         if not pool:
             raise RuntimeError("시가총액 순위를 가져오지 못함")
@@ -91,14 +134,9 @@ class NaverScan:
         self.rows = []
         for it in pool:
             row = {**it, "div": None, "frgn": None, "days": None}
-            try:
-                html = _get(f"https://finance.naver.com/item/main.naver?code={it['code']}").content.decode("euc-kr", "ignore")
-                m = re.search(r'id="_dvr"[^>]*>\s*([\d.,]+)', html)
-                row["div"] = float(m.group(1).replace(",", "")) if m else None
-                m = re.search(r"외국인소진율.{0,300}?<em[^>]*>\s*([\d.]+)", html, re.S)
-                row["frgn"] = float(m.group(1)) if m else None
-            except Exception:  # noqa: BLE001
-                pass
+            row["div"], row["frgn"] = _integration(it["code"])
+            if row["frgn"] is None:
+                row["frgn"] = _frgn_hold(it["code"])
             try:
                 row["days"] = len(naver_daily(it["code"], 130))
             except Exception:  # noqa: BLE001
