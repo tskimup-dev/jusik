@@ -61,13 +61,18 @@ def market_overview(demo, count, errors):
             i = len(bars) - 1
             reg = regime(B, i)
             above50 = B["sma50"][i] is not None and B["c"][i] > B["sma50"][i]
-            good = reg != "하락" and above50
+            up50 = B["sma50"][i] is not None and B["sma50"][i] > B["sma50"][i - 5]
+            up200 = B["sma200"][i] is not None and B["sma200"][i] > B["sma200"][i - 20]
+            health = sum([above50, up50, up200])
+            above5 = B["sma5"][i] is not None and B["c"][i] > B["sma5"][i]
+            good = health >= 2
             mk = "KR" if idx["code"] in ("^KS11", "^KQ11") else "US"
             ok[mk] = ok[mk] and good
             out.append({"name": idx["name"], "price": round(B["c"][i], 2),
                         "chg": round((B["c"][i] / B["c"][i - 1] - 1) * 100, 2), "regime": reg,
                         "above200": B["sma200"][i] is not None and B["c"][i] > B["sma200"][i],
-                        "above50": above50, "good": good,
+                        "above50": above50, "good": good, "health": health, "up50": up50, "up200": up200,
+                        "above5": above5,
                         "spark": [round(x, 2) for x in B["c"][-60:]]})
         except Exception as e:  # noqa: BLE001
             errors.append(f"지수 {idx['name']}: {e}")
@@ -169,7 +174,7 @@ def main():
                     flow = data.demo_flow(n) if demo else data.kr_flow(it["code"], 20)
                 except Exception as e:  # noqa: BLE001
                     errors.append(f"{it.get('name')} 수급: {e}")
-            res = analyze(it, B, pf, flow, mkt_ok.get(mkt, True))
+            res = analyze(it, B, pf, flow, mkt_ok.get(mkt, True), tags.get(it["code"], []))
             res["source"] = src
             res["tags"] = tags.get(it["code"], [])
             cost = st.get("cost_pct_kr", 0.25) if mkt == "KR" else st.get("cost_pct_us", 0.1)

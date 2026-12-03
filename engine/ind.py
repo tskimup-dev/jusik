@@ -35,13 +35,28 @@ def adr_pct(bars, n=20):
     return sma(r, n)
 
 
+def stdev(x, n):
+    out = [None] * len(x)
+    for i in range(n - 1, len(x)):
+        w = x[i - n + 1:i + 1]
+        m = sum(w) / n
+        out[i] = (sum((v - m) ** 2 for v in w) / n) ** 0.5
+    return out
+
+
 def prepare(bars):
     c = [b["c"] for b in bars]
     h = [b["h"] for b in bars]
     l = [b["l"] for b in bars]
     v = [b["v"] for b in bars]
+    sd = stdev(c, 20)
+    m20 = sma(c, 20)
+    bbu = [None if m is None else m + 2 * d for m, d in zip(m20, sd)]
+    bbl = [None if m is None else m - 2 * d for m, d in zip(m20, sd)]
+    bw = [None if m in (None, 0) else (u - lo) / m for m, u, lo in zip(m20, bbu, bbl)]
     return {
         "bars": bars, "c": c, "h": h, "l": l, "v": v,
+        "bbu": bbu, "bbl": bbl, "bw": bw, "sma40": sma(c, 40), "vol50": sma(v, 50),
         "sma5": sma(c, 5), "sma10": sma(c, 10), "sma20": sma(c, 20), "sma50": sma(c, 50),
         "sma60": sma(c, 60), "sma200": sma(c, 200),
         "atr20": atr(bars, 20), "adr20": adr_pct(bars, 20), "vol20": sma(v, 20),

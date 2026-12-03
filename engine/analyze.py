@@ -32,6 +32,12 @@ def grade(strat, sig, B, i, n_strats, flow_cum, mkt_ok, vp):
         reasons.append("외국인+기관 20일 순매수")
     if mkt_ok:
         reasons.append("시장 지수 양호")
+    t, p = B["bars"][i], B["bars"][i - 1]
+    rng, body = t["h"] - t["l"], abs(t["c"] - t["o"])
+    engulf = t["c"] > t["o"] and p["c"] < p["o"] and t["c"] >= p["o"] and t["o"] <= p["c"]
+    hammer = rng > 0 and (min(t["o"], t["c"]) - t["l"]) >= 2 * max(body, rng * 0.05) and t["c"] >= t["l"] + rng * 0.6
+    if engulf or hammer:
+        reasons.append("반전 캔들 확인(" + ("상승장악형" if engulf else "망치형") + ")")
     trend = sig.get("trend", strat.trend)
     counter = (not trend) or reg == "하락" or not above200
     if counter:
@@ -112,7 +118,7 @@ def holding_check(B, h, mkt):
             "hits_all": sum(1 for it in items if it["hit"]), "strategy": h.get("strategy")}
 
 
-def analyze(item, B, pf, flow, mkt_ok):
+def analyze(item, B, pf, flow, mkt_ok, tags=()):
     mkt = item.get("market", "KR")
     i = len(B["c"]) - 1
     c = B["c"]
@@ -135,9 +141,12 @@ def analyze(item, B, pf, flow, mkt_ok):
         entry = c[i]
         qty, risk_amt = size(entry, x["stop"], g, pf, mkt)
         rr = round((x["target"] - entry) / (entry - x["stop"]), 1) if x["target"] else None
-        sigs.append({"key": s.key, "short": s.short, "name": s.name, "note": x["note"], "grade": g, "reasons": reasons,
-                     "entry": _r(entry, mkt), "stop": _r(x["stop"], mkt), "target": _r(x["target"], mkt), "rr": rr,
-                     "stop_pct": round((entry - x["stop"]) / entry * 100, 2), "qty": qty, "risk_amt": risk_amt})
+        sg = {"key": s.key, "short": s.short, "name": s.name, "note": x["note"], "grade": g, "reasons": reasons,
+              "entry": _r(entry, mkt), "stop": _r(x["stop"], mkt), "target": _r(x["target"], mkt), "rr": rr,
+              "stop_pct": round((entry - x["stop"]) / entry * 100, 2), "qty": qty, "risk_amt": risk_amt,
+              "chase": x.get("chase")}
+        sg["plan"] = order_plan(sg, s.key, mkt, None)
+        sigs.append(sg)
     sigs.sort(key=lambda s: s["grade"])
     n = 130
     lo = max(0, i + 1 - n)
@@ -165,10 +174,82 @@ def analyze(item, B, pf, flow, mkt_ok):
     grades = [g["grade"] for g in sigs]
     out["buy_level"] = ("강한 매수" if "A" in grades or (grades.count("B") + grades.count("A") >= 1 and len(sigs) >= 2)
                         else "매수 신호" if sigs else "")
+    out["style"] = style(item, B, tags)
     if item.get("avg_price"):
         out["holding"] = {**{k: item.get(k) for k in ("qty", "avg_price", "buy_date", "stop", "target", "strategy")},
                           **holding_check(B, item, mkt)}
     return out
+
+
+ETF_WORDS = ("ETF", "KODEX", "TIGER", "ACE", "SOL ", "RISE", "KBSTAR", "HANARO", "ARIRANG", "PLUS", "KIWOOM")
+US_ETF = {"SPY", "QQQ", "VOO", "IVV", "VTI", "DIA", "IWM", "SCHD", "TLT", "GLD", "SOXX", "SMH", "XLK", "XLF", "JEPI"}
+
+
+def style(item, B, tags):
+    """단타형 / 스윙형 / 장투형 분류 (점수와 근거)"""
+    i = len(B["c"]) - 1
+    c = B["c"]
+    name, code, mkt = item.get("name", ""), item["code"], item.get("market", "KR")
+    adr = B["adr20"][i] or 0
+    rets = [c[k] / c[k - 1] - 1 for k in range(max(1, i - 249), i + 1)]
+    vol_ann = (sum(r * r for r in rets) / len(rets)) ** 0.5 * (250 ** 0.5) * 100 if rets else 0
+    r1y = (c[i] / c[max(0, i - 249)] - 1) * 100
+    r3m = (c[i] / c[max(0, i - 62)] - 1) * 100
+    peak, mdd = c[max(0, i - 249)], 0.0
+    for x in c[max(0, i - 249):i + 1]:
+        peak = max(peak, x)
+        mdd = min(mdd, x / peak - 1)
+    val20 = sum(B["c"][k] * B["v"][k] for k in range(i - 19, i + 1)) / 20
+    big_val = val20 >= (3e10 if mkt == "KR" else 5e8)
+    spikes = sum(1 for k in range(i - 19, i + 1) if c[k] / c[k - 1] - 1 >= 0.08 or (B["vol20"][k - 1] and B["v"][k] >= 3 * B["vol20"][k - 1]))
+    is_etf = any(w in name.upper() for w in ETF_WORDS) or code in US_ETF
+    tagnames = [t[0] for t in tags]
+    s200 = B["sma200"]
+    up200 = s200[i] is not None and c[i] > s200[i] and s200[i] > (s200[i - 20] or s200[i])
+    d, l = 0, 0
+    dr, lr = [], []
+    if adr >= 4: d += 2; dr.append(f"하루 평균 변동폭 {adr:.1f}%로 큼")  # noqa: E702
+    elif adr >= 2.5: d += 1; dr.append(f"하루 평균 변동폭 {adr:.1f}%")  # noqa: E701,E702
+    if spikes >= 2: d += 1; dr.append(f"최근 20일 급등·거래량 폭발 {spikes}회")  # noqa: E701,E702
+    if r3m >= 30: d += 1; dr.append(f"3개월 {r3m:+.0f}% 급등")  # noqa: E701,E702
+    if any(("상승률" in t or "거래대금" in t or "거래 활발" in t) for t in tagnames): d += 1; dr.append("실시간 순위 인기주")  # noqa: E701,E702
+    if big_val: d += 1; dr.append("거래대금 풍부(단타 체결 용이)")  # noqa: E701,E702
+    if is_etf: l += 2; lr.append("지수·섹터 ETF (분산)")  # noqa: E701,E702
+    if adr < 2.5: l += 1; lr.append(f"변동폭 작음({adr:.1f}%)")  # noqa: E701,E702
+    if any("배당" in t for t in tagnames): l += 1; lr.append("배당주")  # noqa: E701,E702
+    if any("외국인 보유" in t for t in tagnames): l += 1; lr.append("외국인 보유 높은 대형주")  # noqa: E701,E702
+    if up200: l += 1; lr.append("200일선 위 장기 상승")  # noqa: E701,E702
+    if r1y > 0: l += 1; lr.append(f"1년 {r1y:+.0f}%")  # noqa: E701,E702
+    if mdd > -0.30: l += 1; lr.append(f"1년 최대낙폭 {mdd * 100:.0f}%로 안정")  # noqa: E701,E702
+    if l >= 4 and d <= 2:
+        kind = "장투형"
+    elif d >= 4:
+        kind = "단타형"
+    else:
+        kind = "스윙형"
+    return {"kind": kind, "d": d, "l": l, "dr": dr, "lr": lr, "adr": round(adr, 2), "vol": round(vol_ann, 1),
+            "r1y": round(r1y, 1), "r3m": round(r3m, 1), "mdd": round(mdd * 100, 1), "etf": is_etf}
+
+
+def order_plan(sig, strat_key, mkt, cb):
+    """직장인용 예약 주문 계획 (데이터가 볼 때쯤엔 지난 값이라는 전제)"""
+    e, st, tg = sig["entry"], sig["stop"], sig["target"]
+    _f = (lambda x: f"{x:,.0f}원") if mkt == "KR" else (lambda x: f"${x:,.2f}")  # noqa: E731
+    cap = sig.get("chase") or e * 1.03
+    lines = []
+    if strat_key == "closebet":
+        lines.append("매수: 오늘 저녁 대체거래소(NXT) 애프터마켓 18~20시, 또는 내일 시가가 기준가 +2% 이내일 때만" if mkt == "KR"
+                     else "매수: 다음 거래일 시가 근처, 기준가 +2% 이내일 때만")
+        lines.append(f"익절: 다음 날 {_f(tg)} 지정가 매도 예약 (나머지는 그날 종가 정리)")
+    else:
+        lines.append(f"매수: 다음 거래일 지정가 {_f(cap)} 이하에서만 (그 위로 갭상승하면 추격 금지)")
+        if tg:
+            lines.append(f"익절: 목표가 {_f(tg)} 지정가 매도 예약")
+        else:
+            lines.append("익절: 목표가 없음 → 매일 저녁 이 사이트의 청산 규칙(신저가·이평 이탈) 확인 후 감시주문 수정")
+    lines.append(f"손절: 체결되면 바로 증권 앱 '자동감시(스탑로스)' {_f(st)} 이하 매도 설정")
+    lines.append("유효기간: 다음 거래일 하루. 지나면 다음 갱신의 신호를 다시 확인")
+    return lines
 
 
 def strategy_catalog():
