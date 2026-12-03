@@ -223,7 +223,7 @@ def yahoo_bulk(tickers, count, chunk=80):
 
 
 # ───────── 공시: 미국 SEC EDGAR (무료·공식), 국내 OpenDART (무료 키 필요) ─────────
-SEC_UA = {"User-Agent": "jusik-dashboard personal use tskimup-dev@users.noreply.github.com",
+SEC_UA = {"User-Agent": "tskimup-dev jusik tskimup-dev@users.noreply.github.com",
           "Accept-Encoding": "gzip, deflate"}
 _sec_map = None
 RISK_FORMS = {"8-K": "주요 사건 보고", "S-1": "증권 발행 등록", "S-3": "추가 발행 등록", "424B5": "증자·채권 발행",
@@ -234,13 +234,20 @@ def sec_filings(ticker, n=8):
     global _sec_map
     if _sec_map is None:
         r = requests.get("https://www.sec.gov/files/company_tickers.json", headers=SEC_UA, timeout=20)
-        r.raise_for_status()
+        if r.status_code != 200:
+            print(f"SEC 티커 목록 응답 {r.status_code}: {r.text[:120]!r}")
+            _sec_map = {}
+            raise RuntimeError(f"SEC {r.status_code}")
         _sec_map = {v["ticker"].upper(): int(v["cik_str"]) for v in r.json().values()}
+    if not _sec_map:
+        return None
     cik = _sec_map.get(ticker.upper().replace("-", "."), _sec_map.get(ticker.upper()))
     if not cik:
         return None
     r = requests.get(f"https://data.sec.gov/submissions/CIK{cik:010d}.json", headers=SEC_UA, timeout=20)
-    r.raise_for_status()
+    if r.status_code != 200:
+        print(f"SEC 제출목록 응답 {r.status_code} ({ticker})")
+        return None
     rec = r.json()["filings"]["recent"]
     rows = []
     for k in range(min(40, len(rec["form"]))):
