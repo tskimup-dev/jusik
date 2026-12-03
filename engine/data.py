@@ -220,3 +220,69 @@ def yahoo_bulk(tickers, count, chunk=80):
                 continue
         time.sleep(1)
     return out
+
+
+# ───────── 공시: 미국 SEC EDGAR (무료·공식), 국내 OpenDART (무료 키 필요) ─────────
+SEC_UA = {"User-Agent": "jusik-dashboard personal use tskimup-dev@users.noreply.github.com",
+          "Accept-Encoding": "gzip, deflate"}
+_sec_map = None
+RISK_FORMS = {"8-K": "주요 사건 보고", "S-1": "증권 발행 등록", "S-3": "추가 발행 등록", "424B5": "증자·채권 발행",
+              "SC 13D": "5% 이상 지분 취득", "4": "내부자 거래"}
+
+
+def sec_filings(ticker, n=8):
+    global _sec_map
+    if _sec_map is None:
+        r = requests.get("https://www.sec.gov/files/company_tickers.json", headers=SEC_UA, timeout=20)
+        r.raise_for_status()
+        _sec_map = {v["ticker"].upper(): int(v["cik_str"]) for v in r.json().values()}
+    cik = _sec_map.get(ticker.upper().replace("-", "."), _sec_map.get(ticker.upper()))
+    if not cik:
+        return None
+    r = requests.get(f"https://data.sec.gov/submissions/CIK{cik:010d}.json", headers=SEC_UA, timeout=20)
+    r.raise_for_status()
+    rec = r.json()["filings"]["recent"]
+    rows = []
+    for k in range(min(40, len(rec["form"]))):
+        acc = rec["accessionNumber"][k].replace("-", "")
+        rows.append({"form": rec["form"][k], "date": rec["filingDate"][k],
+                     "url": f"https://www.sec.gov/Archives/edgar/data/{cik}/{acc}/{rec['primaryDocument'][k]}"})
+    time.sleep(0.15)
+    from datetime import date, timedelta
+    cut = (date.today() - timedelta(days=30)).isoformat()
+    form4 = sum(1 for x in rows if x["form"] == "4" and x["date"] >= cut)
+    offering = [x for x in rows if x["form"] in ("S-1", "S-3", "424B5") and x["date"] >= cut]
+    return {"items": [x for x in rows if x["form"] != "4"][:n], "form4_30d": form4,
+            "warn": "최근 30일 증자·발행 관련 공시" if offering else "", "src": "SEC EDGAR",
+            "link": f"https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK={cik}"}
+
+
+_dart_map = None
+DART_RISK = ("유상증자", "전환사채", "신주인수권", "교환사채", "감자", "관리종목", "불성실", "상장폐지", "거래정지", "횡령", "배임", "소송")
+
+
+def dart_filings(code, key, n=8):
+    global _dart_map
+    import io
+    import zipfile
+    import xml.etree.ElementTree as ET
+    if _dart_map is None:
+        r = requests.get(f"https://opendart.fss.or.kr/api/corpCode.xml?crtfc_key={key}", timeout=60)
+        r.raise_for_status()
+        z = zipfile.ZipFile(io.BytesIO(r.content))
+        root = ET.fromstring(z.read(z.namelist()[0]))
+        _dart_map = {el.findtext("stock_code").strip(): el.findtext("corp_code") for el in root.iter("list")
+                     if (el.findtext("stock_code") or "").strip()}
+    corp = _dart_map.get(code)
+    if not corp:
+        return None
+    from datetime import date, timedelta
+    bgn = (date.today() - timedelta(days=90)).strftime("%Y%m%d")
+    js = requests.get("https://opendart.fss.or.kr/api/list.json",
+                      params={"crtfc_key": key, "corp_code": corp, "bgn_de": bgn, "page_count": 20}, timeout=20).json()
+    rows = [{"form": x["report_nm"].strip(), "date": f"{x['rcept_dt'][:4]}-{x['rcept_dt'][4:6]}-{x['rcept_dt'][6:]}",
+             "url": f"https://dart.fss.or.kr/dsaf001/main.do?rcpNo={x['rcept_no']}"} for x in js.get("list", [])]
+    risky = [x for x in rows if any(w in x["form"] for w in DART_RISK)]
+    time.sleep(0.1)
+    return {"items": rows[:n], "warn": ("악재성 공시: " + ", ".join(sorted({w for x in risky for w in DART_RISK if w in x['form']})))
+            if risky else "", "src": "DART", "link": f"https://dart.fss.or.kr/dsab007/main.do?autoSearch=Y&textCrpNm={code}"}

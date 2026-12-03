@@ -224,7 +224,7 @@ def _wiki_symbols(url, col_names):
     soup = BeautifulSoup(r.text, "html.parser")
     for tb in soup.select("table.wikitable"):
         heads = [th.get_text(strip=True) for th in tb.select("tr th")]
-        idx = next((k for k, h in enumerate(heads) if h in col_names), None)
+        idx = next((k for k, h in enumerate(heads) if any(h.startswith(c) for c in col_names)), None)
         name_idx = next((k for k, h in enumerate(heads) if h in ("Security", "Company")), None)
         if idx is None:
             continue

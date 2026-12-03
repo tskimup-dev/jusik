@@ -221,6 +221,18 @@ def main():
                     res["consensus"] = None
             elif demo:
                 res["consensus"] = {"target": round(res["price"] * 1.18, 2), "opinion": "매수"}
+            # 공시: 핵심 종목과 신호가 난 종목만
+            if not demo and (not light or res["signals"] or res["virt"]["level"]):
+                try:
+                    if mkt == "US":
+                        res["filings"] = data.sec_filings(it["code"])
+                    elif os.environ.get("DART_API_KEY"):
+                        res["filings"] = data.dart_filings(it["code"], os.environ["DART_API_KEY"])
+                except Exception as e:  # noqa: BLE001
+                    print(f"공시 실패 {it.get('name')}: {type(e).__name__}")
+                if res.get("filings") and res["filings"].get("warn"):
+                    for g in res["signals"]:
+                        g["reasons"].append("⚠ " + res["filings"]["warn"])
             cost = st.get("cost_pct_kr", 0.25) if mkt == "KR" else st.get("cost_pct_us", 0.1)
             res["backtest"] = {}
             for s in ALL:
@@ -233,7 +245,7 @@ def main():
                 res["chart"] = None  # 용량 절약: 신호 없는 지수 종목은 차트 생략
             stocks.append(res)
         except Exception as e:  # noqa: BLE001
-            if "상장 기간" in str(e):
+            if "상장 기간" in str(e) or light:
                 print(f"분석 제외: {it.get('name')} {e}")
             else:
                 errors.append(f"{it.get('name', it['code'])}: {type(e).__name__} {e}")
@@ -282,6 +294,7 @@ def main():
     (out / "index.html").write_text(html, encoding="utf-8")
     (out / ".nojekyll").write_text("")
     (out / "robots.txt").write_text("User-agent: *\nDisallow: /\n")
+    print(f"공시: {sum(1 for x in stocks if x.get('filings'))}개 종목 (DART 키 {'있음' if os.environ.get('DART_API_KEY') else '없음 → 국내 공시 생략'})")
     print(f"컨센서스 목표가: {sum(1 for x in stocks if x.get('consensus'))}/{len(stocks)}개")
     print(f"완료: 종목 {len(stocks)}개, 오류 {len(errors)}건, 원본 {len(raw) // 1024}KB → site/index.html")
     for e in errors:
