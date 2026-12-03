@@ -153,3 +153,45 @@ def demo_daily(seed, count, start=100.0):
 def demo_flow(seed, days=20):
     rnd = random.Random(seed)
     return [(f"D{k}", rnd.randint(-40000, 50000), rnd.randint(-60000, 80000)) for k in range(days)]
+
+
+def consensus(item):
+    """증권사 컨센서스 목표주가·투자의견. 국내: 네이버(증권사 리포트 집계), 미국: 야후"""
+    code, mkt = item["code"], item.get("market", "KR")
+    if mkt == "KR":
+        js = _get(f"https://m.stock.naver.com/api/stock/{code}/integration").json()
+        tgt = op = None
+        stack = [js]
+        while stack:
+            o = stack.pop()
+            if isinstance(o, dict):
+                for k, v in o.items():
+                    kl = k.lower()
+                    if tgt is None and ("pricetargetmean" in kl or kl in ("targetprice", "goalprice")):
+                        tgt = _num(v)
+                    if op is None and ("recommmean" in kl or "opinion" in kl) and v not in (None, ""):
+                        op = str(v)
+                key = str(o.get("key", ""))
+                if "목표주가" in key and tgt is None:
+                    tgt = _num(o.get("value"))
+                if "투자의견" in key and op is None and o.get("value"):
+                    op = str(o.get("value"))
+                stack.extend(o.values())
+            elif isinstance(o, list):
+                stack.extend(o)
+        if op and re.fullmatch(r"[\d.]+", op):
+            x = float(op)
+            op = "강력매수" if x >= 4.5 else "매수" if x >= 3.5 else "중립" if x >= 2.5 else "매도"
+        return {"target": tgt, "opinion": op} if tgt else None
+    import yfinance as yf
+    info = yf.Ticker(code.split(".")[0]).info
+    tgt = info.get("targetMeanPrice")
+    rec = {"strong_buy": "강력매수", "buy": "매수", "hold": "중립", "underperform": "비중축소", "sell": "매도"}.get(
+        info.get("recommendationKey", ""), "")
+    n = info.get("numberOfAnalystOpinions")
+    return {"target": tgt, "opinion": f"{rec} ({n}명)" if rec and n else rec} if tgt else None
+
+
+def _num(v):
+    m = re.search(r"-?[\d,]*\.?\d+", str(v))
+    return float(m.group(0).replace(",", "")) if m else None

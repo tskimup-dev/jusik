@@ -177,6 +177,13 @@ def main():
             res = analyze(it, B, pf, flow, mkt_ok.get(mkt, True), tags.get(it["code"], []))
             res["source"] = src
             res["tags"] = tags.get(it["code"], [])
+            if not demo:
+                try:
+                    res["consensus"] = data.consensus(it)
+                except Exception:  # noqa: BLE001
+                    res["consensus"] = None
+            else:
+                res["consensus"] = {"target": round(res["price"] * 1.18, 2), "opinion": "매수"}
             cost = st.get("cost_pct_kr", 0.25) if mkt == "KR" else st.get("cost_pct_us", 0.1)
             res["backtest"] = {}
             for s in ALL:
@@ -234,6 +241,7 @@ def main():
     (out / "index.html").write_text(html, encoding="utf-8")
     (out / ".nojekyll").write_text("")
     (out / "robots.txt").write_text("User-agent: *\nDisallow: /\n")
+    print(f"컨센서스 목표가: {sum(1 for x in stocks if x.get('consensus'))}/{len(stocks)}개")
     print(f"완료: 종목 {len(stocks)}개, 오류 {len(errors)}건, 원본 {len(raw) // 1024}KB → site/index.html")
     for e in errors:
         print("  ·", e)
