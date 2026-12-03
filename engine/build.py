@@ -182,8 +182,11 @@ def main():
                 res["backtest"][s.key] = {"stats": backtest.stats(trs), "trades": trs[-12:]}
             stocks.append(res)
         except Exception as e:  # noqa: BLE001
-            errors.append(f"{it.get('name', it['code'])}: {type(e).__name__} {e}")
-            traceback.print_exc()
+            if "상장 기간" in str(e):
+                print(f"분석 제외: {it.get('name')} {e}")
+            else:
+                errors.append(f"{it.get('name', it['code'])}: {type(e).__name__} {e}")
+                traceback.print_exc()
         if not demo:
             time.sleep(0.4)
 

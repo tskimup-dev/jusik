@@ -1,7 +1,7 @@
 """
 종목 발굴: 네이버 증권 메뉴(국내 실시간 랭킹·배당·외국인 보유·신규상장 / 해외 실시간·배당)를 따라
 카테고리별 종목을 모읍니다. 네이버 데이터를 먼저 시도하고, 실패하면
-  국내 → 한국거래소(KRX) 데이터(pykrx), 미국 → 야후 파이낸스 스크리너(yfinance)
+  국내 → 시총 상위 종목의 네이버 종목 페이지에서 직접 계산, 미국 → 야후 파이낸스 스크리너(yfinance)
 로 같은 정보를 대신 가져옵니다. 로그에는 어느 출처를 썼는지와 개수만 남깁니다.
 """
 import re
@@ -28,108 +28,99 @@ def _walk(obj):
             yield from _walk(v)
 
 
+def _one(u, market):
+    try:
+        js = _get(u).json()
+    except Exception:  # noqa: BLE001
+        return []
+    for lst in _walk(js):
+        out = []
+        for it in lst:
+            code = it.get("itemCode") or it.get("symbolCode") or it.get("code")
+            name = it.get("stockName") or it.get("stockNameEng") or it.get("name")
+            if not code or not name:
+                continue
+            code = str(code)
+            if market == "KR" and not re.fullmatch(r"\d{6}", code):
+                continue
+            if market == "US" and (not re.fullmatch(r"[A-Z]{1,5}", code) or "우선주" in name or "preferred" in name.lower()):
+                continue
+            m = it.get("fluctuationsRatio") or it.get("dividendYieldRatio") or it.get("dividendYield")
+            out.append({"code": code, "name": name, "market": market, "metric": f"{m}" if m not in (None, "") else ""})
+        if len(out) >= 3:
+            return out
+    return []
+
+
 def _naver_list(urls, market, n):
-    for u in urls:
-        try:
-            js = _get(u).json()
-        except Exception:  # noqa: BLE001
-            continue
-        for lst in _walk(js):
-            out = []
-            for it in lst:
-                code = it.get("itemCode") or it.get("symbolCode") or it.get("code")
-                name = it.get("stockName") or it.get("stockNameEng") or it.get("name")
-                if not code or not name:
-                    continue
-                if market == "KR" and not re.fullmatch(r"\d{6}", str(code)):
-                    continue
-                metric = it.get("fluctuationsRatio") or it.get("dividendYieldRatio") or it.get("foreignRate")
-                out.append({"code": str(code), "name": name, "market": market,
-                            "metric": f"{metric}" if metric not in (None, "") else ""})
-            if len(out) >= 3:
-                return out[:n], u.split("/api/")[-1].split("?")[0]
-    return None, None
+    """여러 주소(예: 코스피·코스닥)를 받아 번갈아 섞음"""
+    got = [(u, _one(u, market)) for u in urls]
+    got = [(u, l) for u, l in got if l]
+    if not got:
+        return None, None
+    out, seen = [], set()
+    for k in range(max(len(l) for _, l in got)):
+        for _, l in got:
+            if k < len(l) and l[k]["code"] not in seen:
+                out.append(l[k])
+                seen.add(l[k]["code"])
+    return out[:n], ", ".join(u.split("/api/")[-1].split("?")[0] for u, _ in got)
 
 
 NAVER = {
     "kr_up": [f"https://m.stock.naver.com/api/stocks/up/{m}?page=1&pageSize=30" for m in ("KOSPI", "KOSDAQ")],
     "kr_value": [f"https://m.stock.naver.com/api/stocks/priceTop/{m}?page=1&pageSize=30" for m in ("KOSPI", "KOSDAQ")],
-    "kr_div": ["https://m.stock.naver.com/api/stocks/dividend/KOSPI?page=1&pageSize=30"],
-    "kr_foreign": ["https://m.stock.naver.com/api/stocks/foreignHold/KOSPI?page=1&pageSize=30"],
-    "kr_ipo": ["https://m.stock.naver.com/api/stocks/newListing?page=1&pageSize=30"],
+    "kr_div": [], "kr_foreign": [], "kr_ipo": [],  # 네이버 순위 주소 없음 → NaverScan 으로 계산
     "us_up": [f"https://api.stock.naver.com/stock/exchange/{x}/up?page=1&pageSize=30" for x in ("NASDAQ", "NYSE")],
     "us_active": [f"https://api.stock.naver.com/stock/exchange/{x}/priceTop?page=1&pageSize=30" for x in ("NASDAQ", "NYSE")],
-    "us_div": [f"https://api.stock.naver.com/stock/exchange/{x}/dividend?page=1&pageSize=30" for x in ("NYSE", "NASDAQ")],
+    "us_div": [f"https://api.stock.naver.com/stock/exchange/{x}/dividend?page=1&pageSize=80" for x in ("NYSE", "NASDAQ")],
+    "kr_pool": [f"https://m.stock.naver.com/api/stocks/marketValue/{m}?page=1&pageSize=100" for m in ("KOSPI", "KOSDAQ")],
 }
 
 
-# ───────── 국내 대체: 한국거래소 (pykrx) ─────────
-class KRX:
-    def __init__(self):
-        from pykrx import stock
-        self.s = stock
-        self.day = stock.get_nearest_business_day_in_a_week()
-        self._cap = None
+# ───────── 국내 대체: 시가총액 상위 종목의 네이버 종목 페이지에서 직접 계산 ─────────
+class NaverScan:
+    """시총 상위 풀에서 배당수익률·외국인 소진율·상장 기간을 읽어 순위를 만듦"""
 
-    def name(self, t):
-        try:
-            return self.s.get_market_ticker_name(t)
-        except Exception:  # noqa: BLE001
-            return t
+    def __init__(self, pool_size=120, log=print):
+        pool, _ = _naver_list(NAVER["kr_pool"], "KR", pool_size)
+        if not pool:
+            raise RuntimeError("시가총액 순위를 가져오지 못함")
+        import time
+        from data import naver_daily
+        self.rows = []
+        for it in pool:
+            row = {**it, "div": None, "frgn": None, "days": None}
+            try:
+                html = _get(f"https://finance.naver.com/item/main.naver?code={it['code']}").content.decode("euc-kr", "ignore")
+                m = re.search(r'id="_dvr"[^>]*>\s*([\d.,]+)', html)
+                row["div"] = float(m.group(1).replace(",", "")) if m else None
+                m = re.search(r"외국인소진율.{0,300}?<em[^>]*>\s*([\d.]+)", html, re.S)
+                row["frgn"] = float(m.group(1)) if m else None
+            except Exception:  # noqa: BLE001
+                pass
+            try:
+                row["days"] = len(naver_daily(it["code"], 130))
+            except Exception:  # noqa: BLE001
+                pass
+            self.rows.append(row)
+            time.sleep(0.15)
+        log(f"[발굴] 국내 시총 상위 {len(self.rows)}개 점검 (배당 {sum(r['div'] is not None for r in self.rows)}, "
+            f"외국인 {sum(r['frgn'] is not None for r in self.rows)}, 상장기간 {sum(r['days'] is not None for r in self.rows)})")
 
-    def cap(self):
-        if self._cap is None:
-            self._cap = self.s.get_market_cap(self.day, market="ALL")
-        return self._cap
-
-    def rows(self, df, n, metric):
-        return [{"code": t, "name": self.name(t), "market": "KR", "metric": metric(r)} for t, r in df.head(n).iterrows()]
-
-    def kr_up(self, n):
-        df = self.s.get_market_ohlcv(self.day, market="ALL")
-        df = df[df["거래대금"] >= 10_000_000_000].sort_values("등락률", ascending=False)  # 거래대금 100억 이상만
-        return self.rows(df, n, lambda r: f"{r['등락률']:+.2f}%")
-
-    def kr_value(self, n):
-        df = self.s.get_market_ohlcv(self.day, market="ALL").sort_values("거래대금", ascending=False)
-        return self.rows(df, n, lambda r: f"{r['거래대금'] / 1e8:,.0f}억")
+    def _pick(self, key, n, fmt, cond=lambda r: True, rev=True):
+        rs = [r for r in self.rows if r[key] is not None and cond(r)]
+        rs.sort(key=lambda r: r[key], reverse=rev)
+        return [{"code": r["code"], "name": r["name"], "market": "KR", "metric": fmt(r)} for r in rs[:n]]
 
     def kr_div(self, n):
-        f = self.s.get_market_fundamental(self.day, market="ALL")
-        big = self.cap()
-        f = f.join(big[["시가총액"]], how="inner")
-        f = f[(f["시가총액"] >= 1_000_000_000_000) & (f["DIV"] > 0)].sort_values("DIV", ascending=False)  # 시총 1조 이상
-        return self.rows(f, n, lambda r: f"배당 {r['DIV']:.2f}%")
+        return self._pick("div", n, lambda r: f"배당 {r['div']:.2f}%", lambda r: r["div"] > 0)
 
     def kr_foreign(self, n):
-        out = []
-        for m in ("KOSPI", "KOSDAQ"):
-            df = self.s.get_exhaustion_rates_of_foreign_investment(self.day, market=m)
-            out.append(df)
-        import pandas as pd
-        df = pd.concat(out).join(self.cap()[["시가총액"]], how="inner")
-        df = df[df["시가총액"] >= 1_000_000_000_000].sort_values("지분율", ascending=False)
-        return self.rows(df, n, lambda r: f"외인 {r['지분율']:.1f}%")
+        return self._pick("frgn", n, lambda r: f"외인 {r['frgn']:.1f}%")
 
     def kr_ipo(self, n):
-        old_day = (datetime.strptime(self.day, "%Y%m%d") - timedelta(days=120)).strftime("%Y%m%d")
-        old_day = self.s.get_nearest_business_day_in_a_week(old_day)
-        new = set(self.s.get_market_ticker_list(self.day, market="ALL")) - set(
-            self.s.get_market_ticker_list(old_day, market="ALL"))
-        cap = self.cap()
-        df = cap[cap.index.isin(new)].sort_values("시가총액", ascending=False)
-        return self.rows(df, n, lambda r: "최근 4개월 상장")
-
-    def foreign_net(self, n=10):
-        """외국인 당일 순매수·순매도 상위 (금액 백만원)"""
-        res = {}
-        for m, label in (("KOSPI", "코스피"), ("KOSDAQ", "코스닥")):
-            df = self.s.get_market_net_purchases_of_equities(self.day, self.day, m, "외국인")
-            df = df.sort_values("순매수거래대금", ascending=False)
-            buy = [(r["종목명"], t, r["순매수거래대금"] / 1e6) for t, r in df.head(n).iterrows()]
-            sell = [(r["종목명"], t, -r["순매수거래대금"] / 1e6) for t, r in df.tail(5)[::-1].iterrows()]
-            res[label] = {"buy": buy, "sell": sell}
-        return res
+        return self._pick("days", n, lambda r: f"상장 {r['days']}거래일", lambda r: r["days"] < 120, rev=False)
 
 
 # ───────── 미국 대체: 야후 파이낸스 스크리너 ─────────
@@ -164,7 +155,7 @@ def yahoo(cat, n):
 
 def collect(sizes, log):
     """sizes: {카테고리: 개수}. 반환: ({카테고리: [종목...]}, 외국인 순매수 표 또는 None)"""
-    res, krx = {}, None
+    res, scan = {}, None
     for cat, n in sizes.items():
         if not n or cat not in CATS:
             continue
@@ -175,20 +166,14 @@ def collect(sizes, log):
             continue
         try:
             if cat.startswith("kr"):
-                krx = krx or KRX()
-                items = getattr(krx, cat)(n)
-                src = "KRX"
+                scan = scan or NaverScan(log=log)
+                items = getattr(scan, cat)(n)
+                src = "네이버 종목 페이지 계산"
             else:
                 items, src = yahoo(cat, n), "야후"
             res[cat] = items
             log(f"[발굴] {CATS[cat]}: {src} {len(items)}개")
         except Exception as e:  # noqa: BLE001
             log(f"[발굴] {CATS[cat]}: 실패 ({type(e).__name__}: {str(e)[:120]})")
-    fnet = None
-    try:
-        krx = krx or KRX()
-        fnet = krx.foreign_net()
-        log("[발굴] 외국인 순매수 표: KRX")
-    except Exception as e:  # noqa: BLE001
-        log(f"[발굴] 외국인 순매수 표: 실패 ({type(e).__name__})")
+    fnet = None  # 시장 전체 외국인 순매수 표는 현재 무료 출처 없음 → build.py 에서 점검 종목 기준으로 대체
     return res, fnet
