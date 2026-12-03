@@ -84,7 +84,7 @@ def holding_check(B, h, mkt):
         key = h["buy_date"].replace("-", "")
         start = next((k for k, b in enumerate(bars) if b["d"] >= key), start)
     peak = max(c[start:i + 1])
-    add("atr4", "최고 종가 − 4ATR 추적청산", c[i] < peak - 4 * a, peak - 4 * a, f"기준 최고 종가 {_r(peak, mkt)}", "터틀 55일")
+    add("atr4", "최고 종가 − 4ATR 추적청산", c[i] < peak - 4 * a, peak - 4 * a, f"기준 최고 종가 {peak:,.0f}" if mkt == "KR" else f"기준 최고 종가 {peak:,.2f}", "터틀 55일")
     for key, n, src in (("sma5", "5일선", "강창권"), ("sma10", "10일선", "쿨라매기"), ("sma20", "20일선", "강창권")):
         if B[key][i]:
             add(key, f"종가 {n} 이탈", c[i] < B[key][i], B[key][i], "", src)
@@ -156,6 +156,15 @@ def analyze(item, B, pf, flow, mkt_ok):
                   "h": ser("h"), "l": ser("l"), "c": ser("c"), "v": ser("v"),
                   "sma20": ser("sma20"), "sma60": ser("sma60"), "sma200": ser("sma200")},
     }
+    # 모든 종목을 보유했다고 가정한 매도 점검 (평단 없이 판단 가능한 규칙만)
+    v = holding_check(B, {}, mkt)
+    w = {"sma5": 0.5, "sma10": 0.5}
+    score = sum(w.get(it["key"], 1) for it in v["items"] if it["hit"])
+    out["virt"] = {"items": v["items"], "score": score,
+                   "level": "강한 매도" if score >= 3.5 else "매도 주의" if score >= 2 else ""}
+    grades = [g["grade"] for g in sigs]
+    out["buy_level"] = ("강한 매수" if "A" in grades or (grades.count("B") + grades.count("A") >= 1 and len(sigs) >= 2)
+                        else "매수 신호" if sigs else "")
     if item.get("avg_price"):
         out["holding"] = {**{k: item.get(k) for k in ("qty", "avg_price", "buy_date", "stop", "target", "strategy")},
                           **holding_check(B, item, mkt)}
