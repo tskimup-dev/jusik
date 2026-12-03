@@ -281,7 +281,7 @@ document.addEventListener("keydown",e=>{if(e.key==="Escape")closeDetail()});
 function renderFlow(){
   let h=marketStrip();
   for(const[mk,v] of Object.entries(D.foreign||{})){
-    const amt=a=>a==null?"":`${Math.round(a/100).toLocaleString()}억`;
+    const amt=a=>a==null?"":Math.abs(a)>=100?`${Math.round(a/100).toLocaleString()}억`:`${Math.round(a).toLocaleString()}백만`;
     h+=`<h2>외국인 ${esc(mk)} <span class="cnt">당일 순매수·순매도 상위</span></h2><div class="grid"><div class="tw"><table><thead><tr><th>순매수</th><th>금액</th></tr></thead><tbody>${v.buy.map((r,i)=>`<tr><td>${i+1}. ${esc(r[0])}</td><td class="num up">${amt(r[2])}</td></tr>`).join("")}</tbody></table></div><div class="tw"><table><thead><tr><th>순매도</th><th>금액</th></tr></thead><tbody>${v.sell.map((r,i)=>`<tr><td>${i+1}. ${esc(r[0])}</td><td class="num down">${amt(r[2])}</td></tr>`).join("")}</tbody></table></div></div>`}
   $("#flow").innerHTML=h;
 }

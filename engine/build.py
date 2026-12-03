@@ -73,6 +73,19 @@ def market_overview(demo, count, errors):
     return out, ok
 
 
+def foreign_from_list(stocks):
+    """네이버 순위표를 못 받으면: 점검 목록 국내 종목의 당일 외국인 순매매 금액으로 순위 (백만원)"""
+    rows = []
+    for s in stocks:
+        if s["market"] == "KR" and s.get("flow") and s["flow"]["days"]:
+            rows.append((s["name"], s["code"], s["flow"]["days"][0][2] * s["price"] / 1e6))
+    if not rows:
+        return {}
+    rows.sort(key=lambda r: r[2], reverse=True)
+    return {"내 점검 목록": {"buy": [r for r in rows if r[2] > 0][:10],
+                         "sell": [(n, c, -a) for n, c, a in reversed(rows) if a < 0][:5]}}
+
+
 def foreign(demo, errors):
     res = {}
     if demo:
@@ -85,7 +98,7 @@ def foreign(demo, errors):
         try:
             res[mk] = {"buy": data.foreign_top(code, "buy", 10), "sell": data.foreign_top(code, "sell", 5)}
         except Exception as e:  # noqa: BLE001
-            errors.append(f"외국인 순매수 {mk}: {e}")
+            print(f"외국인 순위표 {mk} 실패 → 점검 목록 기준으로 대체: {e}")
     return res
 
 
@@ -154,11 +167,14 @@ def main():
             "b200": backtest.stats([t for t in trs if not t["above200"]]),
         }
 
+    fx = foreign(demo, errors)
+    if not fx:
+        fx = foreign_from_list(stocks)
     payload = {
         "generated": datetime.now(KST).strftime("%Y-%m-%d %H:%M KST"), "demo": demo,
         "account": pf.get("account", {}), "risk_pct": pf.get("risk_pct", {}),
         "max_position_pct": pf.get("max_position_pct", 30), "bt_days": bt_days,
-        "indices": indices, "market_ok": mkt_ok, "foreign": foreign(demo, errors),
+        "indices": indices, "market_ok": mkt_ok, "foreign": fx,
         "stocks": stocks, "bt_summary": summary, "catalog": strategy_catalog(), "errors": errors,
     }
     raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()

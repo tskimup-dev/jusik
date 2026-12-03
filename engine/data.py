@@ -100,8 +100,17 @@ def kr_flow(code, days=20):
 def foreign_top(market="01", kind="buy", n=10):
     """외국인 순매수(또는 순매도) 상위: [(종목명, 코드, 금액 백만원)]"""
     from bs4 import BeautifulSoup
-    r = _get("https://finance.naver.com/sise/sise_deal_rank_iframe.naver"
-             f"?sosok={market}&investor_gubun=9000&type={kind}")
+    r, last = None, None
+    for base in ("sise_deal_rank.naver", "sise_deal_rank_iframe.naver"):
+        try:
+            r = _get(f"https://finance.naver.com/sise/{base}?sosok={market}&investor_gubun=9000&type={kind}")
+            if 'code=' in r.text:
+                break
+            r = None
+        except Exception as e:  # noqa: BLE001
+            last = e
+    if r is None:
+        raise last or ValueError("순매수 상위 표를 찾지 못함")
     r.encoding = "euc-kr"
     soup = BeautifulSoup(r.text, "html.parser")
     table = soup.find("table")
