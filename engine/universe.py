@@ -295,13 +295,15 @@ def kr_sectors(log):
     r = _get("https://finance.naver.com/sise/sise_group.naver?type=upjong")
     html = r.content.decode("euc-kr", "ignore")
     groups = dict((no, re.sub(r"<[^>]+>", "", nm).strip())
-                  for no, nm in re.findall(r'sise_group_detail\.naver\?type=upjong&no=(\d+)"[^>]*>(.*?)</a>', html))
+                  for no, nm in re.findall(r'sise_group_detail\.naver\?type=upjong&(?:amp;)?no=(\d+)["\'][^>]*>(.*?)</a>', html))
+    if not groups:
+        log(f"[섹터] 업종 목록 해석 실패 (응답 {r.status_code}, {len(html)}자): {re.sub(r'\s+', ' ', html[html.find('upjong'):][:200])}")
     out = {}
     import time as _t
     for no, nm in groups.items():
         try:
             h = _get(f"https://finance.naver.com/sise/sise_group_detail.naver?type=upjong&no={no}").content.decode("euc-kr", "ignore")
-            for code in set(re.findall(r"/item/main\.naver\?code=(\d{6})", h)):
+            for code in set(re.findall(r"code=(\d{6})", h)):
                 out[code] = nm
         except Exception:  # noqa: BLE001
             pass
