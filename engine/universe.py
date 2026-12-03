@@ -294,10 +294,12 @@ def kr_sectors(log):
     """네이버 업종별 시세 → {종목코드: 업종명}"""
     r = _get("https://finance.naver.com/sise/sise_group.naver?type=upjong")
     html = r.content.decode("euc-kr", "ignore")
-    groups = dict((no, re.sub(r"<[^>]+>", "", nm).strip())
-                  for no, nm in re.findall(r'sise_group_detail\.naver\?type=upjong&(?:amp;)?no=(\d+)["\'][^>]*>(.*?)</a>', html))
+    groups = {}
+    for no, nm in re.findall(r'upjong[^"\'>]*?no=(\d+)[^>]*>\s*(?:<[^>]+>\s*)*([^<]+?)\s*<', html):
+        groups.setdefault(no, nm.strip())
     if not groups:
-        log(f"[섹터] 업종 목록 해석 실패 (응답 {r.status_code}, {len(html)}자): {re.sub(r'\s+', ' ', html[html.find('upjong'):][:200])}")
+        k = html.find("no=")
+        log(f"[섹터] 업종 목록 해석 실패 (응답 {r.status_code}, {len(html)}자): " + re.sub(r"\s+", " ", html[max(0, k - 150):k + 150]))
     out = {}
     import time as _t
     for no, nm in groups.items():
