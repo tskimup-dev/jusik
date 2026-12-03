@@ -32,6 +32,7 @@ jobs:
           SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}
           PORTFOLIO_JSON: ${{ secrets.PORTFOLIO_JSON }}
           DART_API_KEY: ${{ secrets.DART_API_KEY }}
+          SEC_CONTACT_EMAIL: ${{ secrets.SEC_CONTACT_EMAIL }}
         run: python engine/build.py
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

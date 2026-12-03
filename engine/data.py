@@ -223,7 +223,8 @@ def yahoo_bulk(tickers, count, chunk=80):
 
 
 # ───────── 공시: 미국 SEC EDGAR (무료·공식), 국내 OpenDART (무료 키 필요) ─────────
-SEC_UA = {"User-Agent": "tskimup-dev jusik tskimup-dev@users.noreply.github.com",
+import os as _os
+SEC_UA = {"User-Agent": f"jusik personal {_os.environ.get('SEC_CONTACT_EMAIL') or 'tskimup-dev@users.noreply.github.com'}",
           "Accept-Encoding": "gzip, deflate"}
 _sec_map = None
 RISK_FORMS = {"8-K": "주요 사건 보고", "S-1": "증권 발행 등록", "S-3": "추가 발행 등록", "424B5": "증자·채권 발행",
