@@ -170,8 +170,15 @@ def main():
     fx = foreign(demo, errors)
     if not fx:
         fx = foreign_from_list(stocks)
+    now = datetime.now(KST)
+    hm, wd = now.hour * 60 + now.minute, now.weekday()
+    live = []
+    if wd < 5 and 9 * 60 <= hm < 15 * 60 + 30:
+        live.append("국장")
+    if (wd < 5 and hm >= 22 * 60 + 30) or (0 < wd <= 5 and hm < 6 * 60):
+        live.append("미장")
     payload = {
-        "generated": datetime.now(KST).strftime("%Y-%m-%d %H:%M KST"), "demo": demo,
+        "generated": now.strftime("%Y-%m-%d %H:%M KST"), "demo": demo, "live": live,
         "account": pf.get("account", {}), "risk_pct": pf.get("risk_pct", {}),
         "max_position_pct": pf.get("max_position_pct", 30), "bt_days": bt_days,
         "indices": indices, "market_ok": mkt_ok, "foreign": fx,

@@ -2,8 +2,7 @@ name: 대시보드 갱신
 
 on:
   schedule:
-    - cron: "40 7 * * 1-5"    # 평일 16:40 KST (국장 마감 후)
-    - cron: "30 21 * * 1-5"   # 화~토 06:30 KST (미장 마감 후)
+    - cron: "7 0,4,8,12,16,20 * * *"   # 매일 09·13·17·21·01·05시 KST (4시간 간격, 몇 분~수십 분 지연 가능)
   workflow_dispatch:           # Actions 탭에서 'Run workflow'로 수동 갱신
 
 permissions:

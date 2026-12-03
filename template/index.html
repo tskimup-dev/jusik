@@ -223,7 +223,7 @@ function renderToday(){
 }
 function marketStrip(){
   const ok=D.market_ok;
-  return `${D.demo?'<div class="demo">데모 데이터입니다. 실제 시세가 아니에요.</div>':""}
+  return `${D.demo?'<div class="demo">데모 데이터입니다. 실제 시세가 아니에요.</div>':""}${(D.live||[]).length?`<div class="demo">장중 잠정: ${D.live.join("·")} 거래 중에 만든 화면이에요. 오늘 캔들이 아직 끝나지 않아 ${D.live.join("·")} 종목 신호는 장 마감 후 바뀔 수 있어요.</div>`:""}
 <h2>시장 <span class="cnt">쿨라매기: 시장이 나쁠 땐 돌파 매매를 쉬기</span></h2>
 <div class="mk">${D.indices.map(x=>`<div class="card"><div class="row"><b>${esc(x.name)}</b><span class="badge ${x.good?"ok":"no"}">${x.good?"양호":"주의"}</span></div><div class="num">${x.price.toLocaleString()} ${pct(x.chg)}</div><div class="reason">장세 ${x.regime} · ${x.above200?"200일선 위":"200일선 아래"}</div>${spark(x.spark)}</div>`).join("")}</div>
 <div class="note">국장 ${ok.KR?"매수 환경 양호":"<b class='down'>주의 — 지수가 하락장 또는 50일선 아래</b>"} · 미장 ${ok.US?"매수 환경 양호":"<b class='down'>주의 — 지수가 하락장 또는 50일선 아래</b>"}</div>`;
