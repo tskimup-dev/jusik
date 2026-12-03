@@ -175,6 +175,14 @@ def analyze(item, B, pf, flow, mkt_ok, tags=()):
     out["buy_level"] = ("강한 매수" if "A" in grades or (grades.count("B") + grades.count("A") >= 1 and len(sigs) >= 2)
                         else "매수 신호" if sigs else "")
     out["style"] = style(item, B, tags)
+    r = lambda k: round((c[i] / c[i - k] - 1) * 100, 2) if i >= k else None  # noqa: E731
+    hi252 = max(B["h"][max(0, i - 251):i + 1])
+    v20 = sum(c[k] * B["v"][k] for k in range(max(0, i - 19), i + 1)) / min(20, i + 1)
+    v60 = sum(c[k] * B["v"][k] for k in range(max(0, i - 59), i + 1)) / min(60, i + 1)
+    out["fs"] = {"r5": r(5), "r21": r(21), "r63": r(63), "r126": r(126),
+                 "a50": B["sma50"][i] is not None and c[i] > B["sma50"][i], "a200": out["above200"],
+                 "nh": c[i] >= hi252 * 0.97, "nh10": max(B["h"][i - 9:i + 1]) >= hi252 * 0.999 if i >= 9 else False,
+                 "vi": round(v20 / v60, 2) if v60 else None, "val": round(v20)}
     if item.get("avg_price"):
         out["holding"] = {**{k: item.get(k) for k in ("qty", "avg_price", "buy_date", "stop", "target", "strategy")},
                           **holding_check(B, item, mkt)}

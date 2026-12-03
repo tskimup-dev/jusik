@@ -226,6 +226,8 @@ def _wiki_symbols(url, col_names):
         heads = [th.get_text(strip=True) for th in tb.select("tr th")]
         idx = next((k for k, h in enumerate(heads) if any(h.startswith(c) for c in col_names)), None)
         name_idx = next((k for k, h in enumerate(heads) if h in ("Security", "Company")), None)
+        sec_idx = next((k for k, h in enumerate(heads) if h.startswith("GICS Sector")), None)
+        sub_idx = next((k for k, h in enumerate(heads) if h.startswith("GICS Sub")), None)
         if idx is None:
             continue
         out = []
@@ -234,8 +236,10 @@ def _wiki_symbols(url, col_names):
             if len(tds) > idx:
                 sym = tds[idx].get_text(strip=True).replace(".", "-")
                 nm = tds[name_idx].get_text(strip=True) if name_idx is not None and len(tds) > name_idx else sym
+                sec = tds[sec_idx].get_text(strip=True) if sec_idx is not None and len(tds) > sec_idx else ""
+                sub = tds[sub_idx].get_text(strip=True) if sub_idx is not None and len(tds) > sub_idx else ""
                 if re.fullmatch(r"[A-Z][A-Z\-]{0,6}", sym):
-                    out.append((sym, nm))
+                    out.append((sym, nm, sec, sub))
         if len(out) >= 90:
             return out
     return []
@@ -261,7 +265,8 @@ def index_members(cfg, log):
         label = "나스닥100" if key == "nasdaq100" else "S&P500"
         try:
             syms = _wiki_symbols(url, cols)
-            res[label] = [{"code": c, "name": n, "market": "US", "metric": ""} for c, n in syms]
+            res[label] = [{"code": c, "name": n, "market": "US", "metric": "", "sector": GICS_KO.get(sc, sc), "industry": sb}
+                          for c, n, sc, sb in syms]
             src = "위키백과"
         except Exception:  # noqa: BLE001
             syms = []
@@ -277,3 +282,29 @@ def index_members(cfg, log):
         if k in res:
             log(f"[지수] {k}: 네이버 시총 상위(근사) {len(res[k])}개")
     return res
+
+
+GICS_KO = {"Information Technology": "정보기술", "Health Care": "헬스케어", "Financials": "금융",
+           "Consumer Discretionary": "경기소비재", "Communication Services": "커뮤니케이션", "Industrials": "산업재",
+           "Consumer Staples": "필수소비재", "Energy": "에너지", "Utilities": "유틸리티", "Real Estate": "부동산",
+           "Materials": "소재"}
+
+
+def kr_sectors(log):
+    """네이버 업종별 시세 → {종목코드: 업종명}"""
+    r = _get("https://finance.naver.com/sise/sise_group.naver?type=upjong")
+    html = r.content.decode("euc-kr", "ignore")
+    groups = dict((no, re.sub(r"<[^>]+>", "", nm).strip())
+                  for no, nm in re.findall(r'sise_group_detail\.naver\?type=upjong&no=(\d+)"[^>]*>(.*?)</a>', html))
+    out = {}
+    import time as _t
+    for no, nm in groups.items():
+        try:
+            h = _get(f"https://finance.naver.com/sise/sise_group_detail.naver?type=upjong&no={no}").content.decode("euc-kr", "ignore")
+            for code in set(re.findall(r"/item/main\.naver\?code=(\d{6})", h)):
+                out[code] = nm
+        except Exception:  # noqa: BLE001
+            pass
+        _t.sleep(0.1)
+    log(f"[섹터] 국내 업종 {len(groups)}개, 종목 {len(out)}개 매핑")
+    return out

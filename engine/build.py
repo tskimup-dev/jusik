@@ -79,7 +79,9 @@ def market_overview(demo, count, errors):
                         "chg": round((B["c"][i] / B["c"][i - 1] - 1) * 100, 2), "regime": reg,
                         "above200": B["sma200"][i] is not None and B["c"][i] > B["sma200"][i],
                         "above50": above50, "good": good, "health": health, "up50": up50, "up200": up200,
-                        "above5": above5,
+                        "above5": above5, "mk": mk,
+                        "r5": round((B["c"][i] / B["c"][i - 5] - 1) * 100, 2), "r21": round((B["c"][i] / B["c"][i - 21] - 1) * 100, 2),
+                        "r63": round((B["c"][i] / B["c"][i - 63] - 1) * 100, 2),
                         "spark": [round(x, 2) for x in B["c"][-60:]]})
         except Exception as e:  # noqa: BLE001
             errors.append(f"지수 {idx['name']}: {e}")
@@ -127,6 +129,51 @@ def foreign(demo, errors):
         except Exception as e:  # noqa: BLE001
             print(f"외국인 순위표 {mk} 실패 → 점검 목록 기준으로 대체: {e}")
     return res
+
+
+def _pct_rank(vals):
+    srt = sorted(v for v in vals if v is not None)
+    return lambda v: 0.5 if v is None or not srt else sum(1 for x in srt if x <= v) / len(srt)
+
+
+def sector_table(stocks, indices, key="sector", market="KR", min_n=3):
+    bench = next((x for x in indices if x.get("mk") == market and x["name"] in ("코스피", "S&P 500")), None)
+    groups = {}
+    for s in stocks:
+        if s["market"] != market or not s.get(key) or s.get(key) == "미분류":
+            continue
+        groups.setdefault(s[key], []).append(s)
+    rows = []
+    avg = lambda xs: round(sum(xs) / len(xs), 2) if xs else None  # noqa: E731
+    for name, mem in groups.items():
+        if len(mem) < min_n:
+            continue
+        fs = [m["fs"] for m in mem]
+        r5, r21, r63 = (avg([f[k] for f in fs if f[k] is not None]) for k in ("r5", "r21", "r63"))
+        vis = sorted(f["vi"] for f in fs if f["vi"])
+        lead = sorted([m for m in mem if m["fs"]["a50"] and m["fs"]["r63"] is not None],
+                      key=lambda m: (m["fs"]["nh"], (m["fs"]["r63"] or 0) + (m["fs"]["r21"] or 0)), reverse=True)[:3]
+        rows.append({"name": name, "n": len(mem), "r5": r5, "r21": r21, "r63": r63,
+                     "rs21": round(r21 - bench["r21"], 2) if bench and r21 is not None else r21,
+                     "rs63": round(r63 - bench["r63"], 2) if bench and r63 is not None else r63,
+                     "b50": round(sum(f["a50"] for f in fs) / len(fs) * 100), "b200": round(sum(f["a200"] for f in fs) / len(fs) * 100),
+                     "nh": sum(f["nh"] for f in fs), "nh10": sum(f["nh10"] for f in fs),
+                     "vi": vis[len(vis) // 2] if vis else None,
+                     "buys": sum(1 for m in mem if m["signals"]), "strong": sum(1 for m in mem if m["buy_level"] == "강한 매수"),
+                     "leaders": [m["code"] for m in lead], "members": [m["code"] for m in mem]})
+    if not rows:
+        return []
+    P = {k: _pct_rank([r[k] for r in rows]) for k in ("rs63", "rs21", "b50", "vi")}
+    nhr = _pct_rank([r["nh"] / r["n"] for r in rows])
+    br = _pct_rank([r["buys"] / r["n"] for r in rows])
+    for r in rows:
+        p63, p21 = P["rs63"](r["rs63"]), P["rs21"](r["rs21"])
+        r["score"] = round(100 * (0.30 * p63 + 0.20 * p21 + 0.15 * P["b50"](r["b50"]) + 0.15 * nhr(r["nh"] / r["n"])
+                                  + 0.10 * P["vi"](r["vi"]) + 0.10 * br(r["buys"] / r["n"])))
+        r["tag"] = ("주도" if r["score"] >= 70 and (r["rs63"] or 0) > 0 else
+                    "떠오름" if p21 >= 0.7 and p63 < 0.5 else "약세" if r["score"] < 30 else "")
+    rows.sort(key=lambda r: -r["score"])
+    return rows
 
 
 def main():
@@ -182,6 +229,22 @@ def main():
             if it["code"] not in seen:
                 items.append({"code": it["code"], "name": it["name"], "market": it["market"], "_u": True})
                 seen.add(it["code"])
+    sec_map = {}
+    for grp, lst in idx_groups.items():
+        for it in lst:
+            if it.get("sector"):
+                sec_map[it["code"]] = (it["sector"], it.get("industry", ""))
+    if not demo:
+        try:
+            for code, nm in universe.kr_sectors(print).items():
+                sec_map.setdefault(code, (nm, ""))
+        except Exception as e:  # noqa: BLE001
+            print(f"[섹터] 국내 업종 실패: {e}")
+    else:
+        demo_secs = ["반도체", "자동차", "바이오", "2차전지", "금융"]
+        for k, it in enumerate(items + [x for lst in idx_groups.values() for x in lst]):
+            sec_map.setdefault(it["code"], (demo_secs[k % 5] if it.get("market", "KR") == "KR" else ["정보기술", "헬스케어", "금융"][k % 3],
+                                            "Semiconductors" if k % 2 else "Software"))
     bulk = {}
     if not demo:
         us = [it["code"] for it in items[n_core:] if it.get("market") == "US"]
@@ -221,6 +284,8 @@ def main():
             elif res is None:
                 res = analyze(it, B, pf, flow, mkt_ok.get(mkt, True), tg)
             res["tier"] = "u" if light else "core"
+            sc = sec_map.get(it["code"])
+            res["sector"], res["industry"] = (sc if sc else ("미분류", ""))
             res["source"] = src
             res["tags"] = tags.get(it["code"], [])
             if not demo and (not light or res["signals"]):
@@ -298,6 +363,8 @@ def main():
         "max_position_pct": pf.get("max_position_pct", 30), "bt_days": bt_days,
         "indices": indices, "market_ok": mkt_ok, "foreign": fx,
         "stocks": stocks,
+        "sectors": {"KR": sector_table(stocks, indices, "sector", "KR"), "US": sector_table(stocks, indices, "sector", "US"),
+                    "US_ind": sector_table(stocks, indices, "industry", "US")},
         "discover": {**{c: {"label": universe.CATS[c], "items": v} for c, v in disc.items()},
                      **{"idx_" + g: {"label": g + (" (시총 상위 근사)" if g in ("코스피200", "코스닥150") else ""), "items": v}
                         for g, v in idx_groups.items()}}, "bt_summary": summary, "catalog": strategy_catalog(), "errors": errors,
