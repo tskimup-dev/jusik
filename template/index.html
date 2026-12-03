@@ -115,6 +115,7 @@ svg.ch{display:block;width:100%;height:auto;touch-action:pan-y}
     <nav id="nav">
       <button data-t="today" class="on">오늘</button>
       <button data-t="hold">보유 종목</button>
+      <button data-t="disc">발굴</button>
       <button data-t="all">전체 종목</button>
       <button data-t="flow">시장·수급</button>
       <button data-t="bt">백테스트</button>
@@ -123,6 +124,7 @@ svg.ch{display:block;width:100%;height:auto;touch-action:pan-y}
   </header>
   <section id="today" class="on"></section>
   <section id="hold"></section>
+  <section id="disc"></section>
   <section id="all"></section>
   <section id="flow"></section>
   <section id="bt"></section>
@@ -198,7 +200,7 @@ function hover(id,st,idx,cw){const el=document.getElementById(id);if(!el)return;
 
 /* ── 조각 ── */
 const head=s=>`<div class="row"><div><span class="nm">${esc(s.name)}</span><span class="cd">${esc(s.code)}</span></div><div class="px num">${fmt(s.price,s.market)} ${pct(s.chg)}</div></div>
-<div style="margin-top:4px"><span class="tag ${s.regime}">장세 ${s.regime}</span><span class="tag">${s.above200?"200일선 위":"200일선 아래"}</span>${s.box?'<span class="tag">박스권</span>':""}${s.flow&&s.flow.div?'<span class="tag" style="color:var(--warn)">수급 괴리</span>':""}</div>`;
+<div style="margin-top:4px">${(s.tags||[]).filter(t=>t[0]!=="관심").map(t=>`<span class="tag" style="color:var(--accent)">${esc(t[0].replace(/^(국내|미국) /,""))}</span>`).join("")}<span class="tag ${s.regime}">장세 ${s.regime}</span><span class="tag">${s.above200?"200일선 위":"200일선 아래"}</span>${s.box?'<span class="tag">박스권</span>':""}${s.flow&&s.flow.div?'<span class="tag" style="color:var(--warn)">수급 괴리</span>':""}</div>`;
 function sigBlock(s,g){return `<div class="sig"><div class="t"><span class="g ${g.grade}">${g.grade}</span>${esc(g.short)}<span class="muted" style="font-weight:500;font-size:12px">${esc(g.note)}</span></div>
 <div class="lv num"><div><b>기준가(종가)</b>${fmt(g.entry,s.market)}</div><div><b>손절 (−${g.stop_pct}%)</b><span class="down">${fmt(g.stop,s.market)}</span></div><div><b>${g.target?"목표 (1:"+g.rr+")":"청산"}</b>${g.target?`<span class="up">${fmt(g.target,s.market)}</span>`:"추적 규칙"}</div></div>
 <div class="qty">${g.qty?`${g.grade}급 위험 ${(D.risk_pct[g.grade]??"")}% 기준 <b>최대 ${g.qty.toLocaleString()}주</b> <span class="muted">(손절 시 약 ${fmt(g.risk_amt,s.market)} 손실)</span>`:`<span class="muted">계좌 금액을 넣으면 수량을 계산해요</span>`}</div>
@@ -249,6 +251,21 @@ ${chart(s,{h:160,n:70,levels:[{y:H.avg_price,c:"var(--sub)",t:"평단"},{y:H.sto
   $("#hold").innerHTML=h;
 }
 
+/* ── 탭: 발굴 ── */
+function renderDisc(){
+  const cats=Object.entries(D.discover||{});
+  if(!cats.length){$("#disc").innerHTML=`<div class="empty">발굴 데이터를 가져오지 못했어요. 화면 맨 아래 데이터 오류를 확인하세요.</div>`;return}
+  const by=Object.fromEntries(D.stocks.map(s=>[s.code,s]));
+  let h=`<div class="note">네이버 증권 메뉴(국내 실시간 랭킹·배당·외국인 보유·신규상장, 해외 실시간·배당)를 따라 자동으로 모은 종목이에요. 이 종목들에도 같은 매수·매도 규칙을 적용했어요. 신규상장주는 데이터가 짧아 일부 규칙이 적용되지 않아요.</div>`;
+  h+=`<div class="seg" id="dsel">${cats.map(([k,v],i)=>`<button data-k="${k}" class="${i?"":"on"}">${esc(v.label)} ${v.items.length}</button>`).join("")}</div><div id="dlist"></div>`;
+  $("#disc").innerHTML=h;
+  const show=k=>{const v=D.discover[k];
+    $("#dlist").innerHTML=`<div class="tw"><table><thead><tr><th>종목</th><th>지표</th><th>현재가</th><th>등락</th><th>장세</th><th>매수 신호</th></tr></thead><tbody>${v.items.map(it=>{const s=by[it.code];
+      return `<tr ${s?`data-c="${esc(it.code)}" style="cursor:pointer"`:""}><td><b>${esc(it.name)}</b> <span class="muted">${esc(it.code)}</span></td><td class="num">${esc(it.metric||"")}</td>${s?`<td class="num">${fmt(s.price,s.market)}</td><td class="num">${pct(s.chg)}</td><td>${s.regime}</td><td>${s.signals.map(g=>`<span class="g ${g.grade}" style="width:20px;height:20px;font-size:11px">${g.grade}</span> ${esc(g.short)}`).join("<br>")||"-"}</td>`:`<td colspan="4" class="muted">분석 제외(데이터 부족 또는 최대 종목 수 초과)</td>`}</tr>`}).join("")}</tbody></table></div>`;
+    document.querySelectorAll("#dsel button").forEach(b=>b.classList.toggle("on",b.dataset.k===k))};
+  $("#dsel").onclick=e=>{if(e.target.dataset.k)show(e.target.dataset.k)};show(cats[0][0]);
+}
+
 /* ── 탭: 전체 ── */
 function renderAll(){
   $("#all").innerHTML=`<h2>전체 종목 <span class="cnt">${D.stocks.length}개 · 누르면 상세</span></h2><div class="tw"><table><thead><tr><th>종목</th><th>현재가</th><th>등락</th><th>장세</th><th>200일선</th><th>신호</th><th>보유</th></tr></thead><tbody>
@@ -282,7 +299,7 @@ function renderFlow(){
   let h=marketStrip();
   for(const[mk,v] of Object.entries(D.foreign||{})){
     const amt=a=>a==null?"":Math.abs(a)>=100?`${Math.round(a/100).toLocaleString()}억`:`${Math.round(a).toLocaleString()}백만`;
-    h+=`<h2>외국인 ${esc(mk)} <span class="cnt">당일 순매수·순매도 상위</span></h2><div class="grid"><div class="tw"><table><thead><tr><th>순매수</th><th>금액</th></tr></thead><tbody>${v.buy.map((r,i)=>`<tr><td>${i+1}. ${esc(r[0])}</td><td class="num up">${amt(r[2])}</td></tr>`).join("")}</tbody></table></div><div class="tw"><table><thead><tr><th>순매도</th><th>금액</th></tr></thead><tbody>${v.sell.map((r,i)=>`<tr><td>${i+1}. ${esc(r[0])}</td><td class="num down">${amt(r[2])}</td></tr>`).join("")}</tbody></table></div></div>`}
+    h+=`<h2>외국인 ${esc(mk)} <span class="cnt">${mk==="내 점검 목록"?"점검 종목 기준 당일 순매수·순매도":"당일 순매수·순매도 상위"}</span></h2><div class="grid"><div class="tw"><table><thead><tr><th>순매수</th><th>금액</th></tr></thead><tbody>${v.buy.map((r,i)=>`<tr><td>${i+1}. ${esc(r[0])}</td><td class="num up">${amt(r[2])}</td></tr>`).join("")}</tbody></table></div><div class="tw"><table><thead><tr><th>순매도</th><th>금액</th></tr></thead><tbody>${v.sell.map((r,i)=>`<tr><td>${i+1}. ${esc(r[0])}</td><td class="num down">${amt(r[2])}</td></tr>`).join("")}</tbody></table></div></div>`}
   $("#flow").innerHTML=h;
 }
 
@@ -308,7 +325,7 @@ function renderRules(){
 /* ── 렌더 ── */
 function render(){
   $("#gen").textContent=`${D.generated} 갱신`;
-  renderToday();renderHold();renderAll();renderFlow();renderBT();renderRules();
+  renderToday();renderHold();renderDisc();renderAll();renderFlow();renderBT();renderRules();
   $("#foot").innerHTML=`${D.errors.length?`<details><summary>데이터 오류 ${D.errors.length}건</summary><ul>${D.errors.map(e=>`<li>${esc(e)}</li>`).join("")}</ul></details>`:""}
 <p>이 페이지는 정해 둔 규칙이 충족됐는지만 보여줍니다. 매수·매도 결정과 결과는 본인 책임이에요. 과거 성과는 미래 수익을 보장하지 않습니다.</p>
 <p><a href="#" id="lo">이 기기에서 로그아웃</a></p>`;

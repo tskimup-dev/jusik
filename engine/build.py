@@ -20,6 +20,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import backtest  # noqa: E402
 import data  # noqa: E402
+import universe  # noqa: E402
 from analyze import analyze, strategy_catalog  # noqa: E402
 from ind import prepare, regime  # noqa: E402
 from strategies import ALL  # noqa: E402
@@ -73,6 +74,20 @@ def market_overview(demo, count, errors):
     return out, ok
 
 
+DISCOVER_DEFAULT = {"kr_up": 8, "kr_value": 8, "kr_div": 8, "kr_foreign": 8, "kr_ipo": 6,
+                    "us_up": 8, "us_active": 8, "us_div": 8, "max_total": 90}
+
+
+def demo_discover():
+    pick = lambda cat, rows: [{"code": c, "name": n, "market": m, "metric": x} for c, n, m, x in rows]  # noqa: E731
+    return {"kr_up": pick("kr_up", [("D00101", "데모상승A", "KR", "+12.3%"), ("D00102", "데모상승B", "KR", "+8.1%")]),
+            "kr_div": pick("kr_div", [("D00201", "데모배당A", "KR", "배당 6.10%")]),
+            "kr_foreign": pick("kr_foreign", [("D00301", "데모외인A", "KR", "외인 55.2%")]),
+            "kr_ipo": pick("kr_ipo", [("D00401", "데모신규A", "KR", "최근 4개월 상장")]),
+            "us_up": pick("us_up", [("DMUS1", "Demo Gainer", "US", "+15.2%")]),
+            "us_div": pick("us_div", [("DMUS2", "Demo Dividend", "US", "배당 4.20%")])}
+
+
 def foreign_from_list(stocks):
     """네이버 순위표를 못 받으면: 점검 목록 국내 종목의 당일 외국인 순매매 금액으로 순위 (백만원)"""
     rows = []
@@ -114,7 +129,7 @@ def main():
     errors = []
 
     indices, mkt_ok = market_overview(demo, count, errors)
-    items, seen = [], set()
+    items, seen, tags = [], set(), {}
     for h in pf.get("holdings", []):
         items.append({**h, "_holding": True})
         seen.add(h["code"])
@@ -122,6 +137,20 @@ def main():
         if w["code"] not in seen:
             items.append(w)
             seen.add(w["code"])
+        tags.setdefault(w["code"], []).append(["관심", ""])
+
+    sizes = {**DISCOVER_DEFAULT, **pf.get("discover", {})}
+    max_total = int(sizes.pop("max_total", 90))
+    if demo:
+        disc, fnet = demo_discover(), None
+    else:
+        disc, fnet = universe.collect(sizes, print)
+    for cat, lst in disc.items():
+        for it in lst:
+            tags.setdefault(it["code"], []).append([universe.CATS[cat], it.get("metric", "")])
+            if it["code"] not in seen and len(items) < max_total:
+                items.append({"code": it["code"], "name": it["name"], "market": it["market"]})
+                seen.add(it["code"])
 
     stocks, bt_all = [], {s.key: [] for s in ALL}
     for n, it in enumerate(items):
@@ -131,6 +160,8 @@ def main():
                 bars, src = data.demo_daily(n + 1, count, 50000 if mkt == "KR" else 150), "demo"
             else:
                 bars, src = data.daily(it, count)
+            if len(bars) < 30:
+                raise ValueError(f"상장 기간이 짧아 분석 불가 ({len(bars)}일)")
             B = prepare(bars)
             flow = None
             if mkt == "KR":
@@ -140,6 +171,7 @@ def main():
                     errors.append(f"{it.get('name')} 수급: {e}")
             res = analyze(it, B, pf, flow, mkt_ok.get(mkt, True))
             res["source"] = src
+            res["tags"] = tags.get(it["code"], [])
             cost = st.get("cost_pct_kr", 0.25) if mkt == "KR" else st.get("cost_pct_us", 0.1)
             res["backtest"] = {}
             for s in ALL:
@@ -167,7 +199,7 @@ def main():
             "b200": backtest.stats([t for t in trs if not t["above200"]]),
         }
 
-    fx = foreign(demo, errors)
+    fx = fnet or foreign(demo, errors)
     if not fx:
         fx = foreign_from_list(stocks)
     now = datetime.now(KST)
@@ -182,7 +214,8 @@ def main():
         "account": pf.get("account", {}), "risk_pct": pf.get("risk_pct", {}),
         "max_position_pct": pf.get("max_position_pct", 30), "bt_days": bt_days,
         "indices": indices, "market_ok": mkt_ok, "foreign": fx,
-        "stocks": stocks, "bt_summary": summary, "catalog": strategy_catalog(), "errors": errors,
+        "stocks": stocks,
+        "discover": {c: {"label": universe.CATS[c], "items": v} for c, v in disc.items()}, "bt_summary": summary, "catalog": strategy_catalog(), "errors": errors,
     }
     raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
     enc = encrypt(gzip.compress(raw), pw)

@@ -33,7 +33,7 @@ def naver_daily(code, count):
         if float(c) > 0 and float(h) > 0:
             o = float(o) or float(c)
             bars.append({"d": d, "o": o, "h": float(h), "l": float(l), "c": float(c), "v": float(v)})
-    if len(bars) < 60:
+    if len(bars) < 20:
         raise ValueError("네이버 데이터 부족")
     return bars
 
