@@ -1,0 +1,179 @@
+#!/usr/bin/env python3
+"""
+대시보드 생성기 (GitHub Actions에서 매일 실행)
+
+  python engine/build.py           # 실데이터: 환경변수 SITE_PASSWORD 필수, PORTFOLIO_JSON(없으면 portfolio.json)
+  python engine/build.py --demo    # 가짜 데이터로 화면 미리보기 (비밀번호: demo)
+
+결과: site/index.html (내용 전체가 비밀번호로 AES-256 암호화됨)
+"""
+import base64
+import gzip
+import json
+import os
+import sys
+import time
+import traceback
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import backtest  # noqa: E402
+import data  # noqa: E402
+from analyze import analyze, strategy_catalog  # noqa: E402
+from ind import prepare, regime  # noqa: E402
+from strategies import ALL  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
+KST = timezone(timedelta(hours=9))
+
+
+def encrypt(payload: bytes, password: str) -> dict:
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
+    salt, iv, it = os.urandom(16), os.urandom(12), 250_000
+    key = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=salt, iterations=it).derive(password.encode())
+    ct = AESGCM(key).encrypt(iv, payload, None)
+    b64 = lambda b: base64.b64encode(b).decode()  # noqa: E731
+    return {"v": 1, "iter": it, "salt": b64(salt), "iv": b64(iv), "ct": b64(ct)}
+
+
+def load_portfolio(demo):
+    if demo:
+        return json.loads((ROOT / "portfolio.example.json").read_text(encoding="utf-8"))
+    env = os.environ.get("PORTFOLIO_JSON", "").strip()
+    if env:
+        return json.loads(env)
+    p = ROOT / "portfolio.json"
+    if p.exists():
+        return json.loads(p.read_text(encoding="utf-8"))
+    raise SystemExit("포트폴리오가 없습니다: PORTFOLIO_JSON 시크릿 또는 portfolio.json 을 만드세요.")
+
+
+def market_overview(demo, count, errors):
+    out, ok = [], {"KR": True, "US": True}
+    for k, idx in enumerate(data.INDICES):
+        try:
+            bars = data.demo_daily(900 + k, count, 2500) if demo else data.index_daily(idx, count)
+            B = prepare(bars)
+            i = len(bars) - 1
+            reg = regime(B, i)
+            above50 = B["sma50"][i] is not None and B["c"][i] > B["sma50"][i]
+            good = reg != "하락" and above50
+            mk = "KR" if idx["code"] in ("^KS11", "^KQ11") else "US"
+            ok[mk] = ok[mk] and good
+            out.append({"name": idx["name"], "price": round(B["c"][i], 2),
+                        "chg": round((B["c"][i] / B["c"][i - 1] - 1) * 100, 2), "regime": reg,
+                        "above200": B["sma200"][i] is not None and B["c"][i] > B["sma200"][i],
+                        "above50": above50, "good": good,
+                        "spark": [round(x, 2) for x in B["c"][-60:]]})
+        except Exception as e:  # noqa: BLE001
+            errors.append(f"지수 {idx['name']}: {e}")
+    return out, ok
+
+
+def foreign(demo, errors):
+    res = {}
+    if demo:
+        names = ["삼성전자", "SK하이닉스", "현대차", "LG에너지솔루션", "NAVER", "셀트리온", "기아", "KB금융"]
+        for mk in ("코스피", "코스닥"):
+            res[mk] = {"buy": [(n, "000000", 120000 - k * 9000) for k, n in enumerate(names[:6])],
+                       "sell": [(n, "000000", 50000 - k * 7000) for k, n in enumerate(names[5:])]}
+        return res
+    for code, mk in (("01", "코스피"), ("02", "코스닥")):
+        try:
+            res[mk] = {"buy": data.foreign_top(code, "buy", 10), "sell": data.foreign_top(code, "sell", 5)}
+        except Exception as e:  # noqa: BLE001
+            errors.append(f"외국인 순매수 {mk}: {e}")
+    return res
+
+
+def main():
+    demo = "--demo" in sys.argv
+    pw = "demo" if demo else os.environ.get("SITE_PASSWORD", "")
+    if len(pw) < 4:
+        raise SystemExit("SITE_PASSWORD 환경변수(시크릿)를 4자 이상으로 설정하세요.")
+    pf = load_portfolio(demo)
+    st = pf.get("settings", {})
+    bt_days = int(st.get("backtest_days", 750))
+    count = bt_days + 260
+    errors = []
+
+    indices, mkt_ok = market_overview(demo, count, errors)
+    items, seen = [], set()
+    for h in pf.get("holdings", []):
+        items.append({**h, "_holding": True})
+        seen.add(h["code"])
+    for w in pf.get("watchlist", []):
+        if w["code"] not in seen:
+            items.append(w)
+            seen.add(w["code"])
+
+    stocks, bt_all = [], {s.key: [] for s in ALL}
+    for n, it in enumerate(items):
+        mkt = it.get("market", "KR")
+        try:
+            if demo:
+                bars, src = data.demo_daily(n + 1, count, 50000 if mkt == "KR" else 150), "demo"
+            else:
+                bars, src = data.daily(it, count)
+            B = prepare(bars)
+            flow = None
+            if mkt == "KR":
+                try:
+                    flow = data.demo_flow(n) if demo else data.kr_flow(it["code"], 20)
+                except Exception as e:  # noqa: BLE001
+                    errors.append(f"{it.get('name')} 수급: {e}")
+            res = analyze(it, B, pf, flow, mkt_ok.get(mkt, True))
+            res["source"] = src
+            cost = st.get("cost_pct_kr", 0.25) if mkt == "KR" else st.get("cost_pct_us", 0.1)
+            res["backtest"] = {}
+            for s in ALL:
+                trs = backtest.run(B, s, cost)
+                for t in trs:
+                    t["name"] = res["name"]
+                bt_all[s.key] += trs
+                res["backtest"][s.key] = {"stats": backtest.stats(trs), "trades": trs[-12:]}
+            stocks.append(res)
+        except Exception as e:  # noqa: BLE001
+            errors.append(f"{it.get('name', it['code'])}: {type(e).__name__} {e}")
+            traceback.print_exc()
+        if not demo:
+            time.sleep(0.4)
+
+    summary = {}
+    for s in ALL:
+        trs = bt_all[s.key]
+        summary[s.key] = {
+            "all": backtest.stats(trs),
+            "up": backtest.stats([t for t in trs if t["regime"] == "상승"]),
+            "side": backtest.stats([t for t in trs if t["regime"] == "횡보"]),
+            "down": backtest.stats([t for t in trs if t["regime"] == "하락"]),
+            "a200": backtest.stats([t for t in trs if t["above200"]]),
+            "b200": backtest.stats([t for t in trs if not t["above200"]]),
+        }
+
+    payload = {
+        "generated": datetime.now(KST).strftime("%Y-%m-%d %H:%M KST"), "demo": demo,
+        "account": pf.get("account", {}), "risk_pct": pf.get("risk_pct", {}),
+        "max_position_pct": pf.get("max_position_pct", 30), "bt_days": bt_days,
+        "indices": indices, "market_ok": mkt_ok, "foreign": foreign(demo, errors),
+        "stocks": stocks, "bt_summary": summary, "catalog": strategy_catalog(), "errors": errors,
+    }
+    raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
+    enc = encrypt(gzip.compress(raw), pw)
+    tpl = (ROOT / "template" / "index.html").read_text(encoding="utf-8")
+    html = tpl.replace("/*__ENC__*/null", json.dumps(enc))
+    out = ROOT / "site"
+    out.mkdir(exist_ok=True)
+    (out / "index.html").write_text(html, encoding="utf-8")
+    (out / ".nojekyll").write_text("")
+    (out / "robots.txt").write_text("User-agent: *\nDisallow: /\n")
+    print(f"완료: 종목 {len(stocks)}개, 오류 {len(errors)}건, 원본 {len(raw) // 1024}KB → site/index.html")
+    for e in errors:
+        print("  ·", e)
+
+
+if __name__ == "__main__":
+    main()

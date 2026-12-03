@@ -1,0 +1,19 @@
+{
+  "account": { "krw": 10000000, "usd": 5000 },
+  "risk_pct": { "A": 1.0, "B": 0.7, "C": 0.5 },
+  "max_position_pct": 30,
+  "holdings": [
+    { "code": "005930", "name": "삼성전자", "market": "KR", "qty": 20, "avg_price": 52000,
+      "buy_date": "2026-11-03", "strategy": "turtle20", "stop": 47000, "target": null },
+    { "code": "NVDA", "name": "엔비디아", "market": "US", "qty": 5, "avg_price": 140,
+      "buy_date": "2026-10-20", "strategy": "qulla", "stop": 128 }
+  ],
+  "watchlist": [
+    { "code": "000660", "name": "SK하이닉스", "market": "KR" },
+    { "code": "005380", "name": "현대차", "market": "KR" },
+    { "code": "069500", "name": "KODEX 200", "market": "KR" },
+    { "code": "TSLA", "name": "테슬라", "market": "US" },
+    { "code": "QQQ", "name": "나스닥100 ETF", "market": "US" }
+  ],
+  "settings": { "backtest_days": 750, "cost_pct_kr": 0.25, "cost_pct_us": 0.1 }
+}

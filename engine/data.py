@@ -1,0 +1,146 @@
+"""시세·수급 데이터 수집. 국내는 네이버 → 실패 시 야후, 미국·지수는 야후(yfinance)."""
+import math
+import random
+import re
+import time
+
+import requests
+
+UA = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+    "Referer": "https://finance.naver.com/",
+}
+
+
+def _get(url):
+    for k in range(3):
+        try:
+            r = requests.get(url, headers=UA, timeout=15)
+            r.raise_for_status()
+            return r
+        except Exception:  # noqa: BLE001
+            if k == 2:
+                raise
+            time.sleep(1.5 * (k + 1))
+
+
+def naver_daily(code, count):
+    r = _get(f"https://fchart.stock.naver.com/sise.nhn?symbol={code}&timeframe=day&count={count}&requestType=0")
+    bars = []
+    for item in re.findall(r'data="([^"]+)"', r.text):
+        d, o, h, l, c, v = item.split("|")
+        if float(c) > 0 and float(h) > 0:
+            o = float(o) or float(c)
+            bars.append({"d": d, "o": o, "h": float(h), "l": float(l), "c": float(c), "v": float(v)})
+    if len(bars) < 60:
+        raise ValueError("네이버 데이터 부족")
+    return bars
+
+
+def yahoo_daily(ticker, count):
+    import yfinance as yf
+    years = max(2, math.ceil(count / 250) + 1)
+    df = yf.Ticker(ticker).history(period=f"{years}y", auto_adjust=True)
+    if df is None or df.empty:
+        raise ValueError(f"{ticker} 야후 데이터 없음")
+    bars = [{"d": idx.strftime("%Y%m%d"), "o": float(r.Open), "h": float(r.High), "l": float(r.Low),
+             "c": float(r.Close), "v": float(r.Volume)} for idx, r in df.iterrows() if r.Close > 0]
+    return bars[-count:]
+
+
+def daily(item, count):
+    code, mkt = item["code"], item.get("market", "KR")
+    if mkt == "KR":
+        errors = []
+        try:
+            return naver_daily(code, count), "naver"
+        except Exception as e:  # noqa: BLE001
+            errors.append(f"naver: {e}")
+        for suf in (".KS", ".KQ"):
+            try:
+                return yahoo_daily(code + suf, count), "yahoo"
+            except Exception as e:  # noqa: BLE001
+                errors.append(f"yahoo{suf}: {e}")
+        raise RuntimeError(" / ".join(errors))
+    return yahoo_daily(code.split(".")[0], count), "yahoo"
+
+
+INDICES = [
+    {"code": "^KS11", "name": "코스피", "market": "IDX"},
+    {"code": "^KQ11", "name": "코스닥", "market": "IDX"},
+    {"code": "^GSPC", "name": "S&P 500", "market": "IDX"},
+    {"code": "^IXIC", "name": "나스닥", "market": "IDX"},
+]
+
+
+def index_daily(idx, count):
+    return yahoo_daily(idx["code"], count)
+
+
+def kr_flow(code, days=20):
+    """최근 N일 [(날짜, 기관 순매매, 외국인 순매매)] 최근→과거"""
+    from bs4 import BeautifulSoup
+    out = []
+    for page in (1, 2):
+        r = _get(f"https://finance.naver.com/item/frgn.naver?code={code}&page={page}")
+        r.encoding = "euc-kr"
+        soup = BeautifulSoup(r.text, "html.parser")
+        for tr in soup.select("table.type2 tr"):
+            tds = [td.get_text(" ", strip=True) for td in tr.find_all("td")]
+            if len(tds) >= 9 and re.match(r"\d{4}\.\d{2}\.\d{2}", tds[0]):
+                num = lambda s: float(s.replace(",", "").replace("+", "") or 0)  # noqa: E731
+                out.append((tds[0], num(tds[5]), num(tds[6])))
+        if len(out) >= days:
+            break
+        time.sleep(0.3)
+    return out[:days]
+
+
+def foreign_top(market="01", kind="buy", n=10):
+    """외국인 순매수(또는 순매도) 상위: [(종목명, 코드, 금액 백만원)]"""
+    from bs4 import BeautifulSoup
+    r = _get("https://finance.naver.com/sise/sise_deal_rank_iframe.naver"
+             f"?sosok={market}&investor_gubun=9000&type={kind}")
+    r.encoding = "euc-kr"
+    soup = BeautifulSoup(r.text, "html.parser")
+    table = soup.find("table")
+    heads = [th.get_text(strip=True) for th in table.find_all("th")]
+    ai = next((k for k, h in enumerate(heads) if "금액" in h), None)
+    out = []
+    for tr in table.find_all("tr"):
+        a = tr.find("a", href=re.compile(r"code=\d{6}"))
+        if not a:
+            continue
+        tds = tr.find_all("td")
+        amt = None
+        if ai is not None and ai < len(tds):
+            try:
+                amt = float(tds[ai].get_text(strip=True).replace(",", ""))
+            except ValueError:
+                pass
+        out.append((a.get_text(strip=True), re.search(r"code=(\d{6})", a["href"]).group(1), amt))
+        if len(out) >= n:
+            break
+    return out
+
+
+# ───────── 데모 데이터 (인터넷 없이 화면 확인용) ─────────
+def demo_daily(seed, count, start=100.0):
+    rnd = random.Random(seed)
+    p, bars = start, []
+    for i in range(count):
+        phase = ((i + seed * 37) // 110) % 4
+        drift = {0: 0.0025, 1: 0.0, 2: -0.0018, 3: 0.0008}[phase]
+        o = p * (1 + rnd.gauss(0, 0.004))
+        c = o * (1 + drift + rnd.gauss(0, 0.016))
+        h = max(o, c) * (1 + abs(rnd.gauss(0, 0.007)))
+        l = min(o, c) * (1 - abs(rnd.gauss(0, 0.007)))
+        bars.append({"d": f"D{i:04d}", "o": o, "h": h, "l": l, "c": c, "v": float(rnd.randint(100000, 900000))})
+        p = c
+    return bars
+
+
+def demo_flow(seed, days=20):
+    rnd = random.Random(seed)
+    return [(f"D{k}", rnd.randint(-40000, 50000), rnd.randint(-60000, 80000)) for k in range(days)]
