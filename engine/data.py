@@ -195,3 +195,28 @@ def consensus(item):
 def _num(v):
     m = re.search(r"-?[\d,]*\.?\d+", str(v))
     return float(m.group(0).replace(",", "")) if m else None
+
+
+def yahoo_bulk(tickers, count, chunk=80):
+    """미국 종목 여러 개를 한 번에 (야후). {티커: bars}"""
+    import yfinance as yf
+    out = {}
+    years = max(2, math.ceil(count / 250) + 1)
+    for k in range(0, len(tickers), chunk):
+        part = tickers[k:k + chunk]
+        try:
+            df = yf.download(part, period=f"{years}y", auto_adjust=True, group_by="ticker", threads=True, progress=False)
+        except Exception:  # noqa: BLE001
+            continue
+        for t in part:
+            try:
+                d = df[t] if len(part) > 1 else df
+                d = d.dropna()
+                bars = [{"d": idx.strftime("%Y%m%d"), "o": float(r["Open"]), "h": float(r["High"]), "l": float(r["Low"]),
+                         "c": float(r["Close"]), "v": float(r["Volume"])} for idx, r in d.iterrows() if r["Close"] > 0]
+                if len(bars) >= 30:
+                    out[t] = bars[-count:]
+            except Exception:  # noqa: BLE001
+                continue
+        time.sleep(1)
+    return out

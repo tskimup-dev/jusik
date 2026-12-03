@@ -215,3 +215,65 @@ def collect(sizes, log):
             log(f"[발굴] {CATS[cat]}: 실패 ({type(e).__name__}: {str(e)[:120]})")
     fnet = None  # 시장 전체 외국인 순매수 표는 현재 무료 출처 없음 → build.py 에서 점검 종목 기준으로 대체
     return res, fnet
+
+
+# ───────── 지수 구성 종목 (코스피200·코스닥150·나스닥100·S&P500) ─────────
+def _wiki_symbols(url, col_names):
+    from bs4 import BeautifulSoup
+    r = _get(url)
+    soup = BeautifulSoup(r.text, "html.parser")
+    for tb in soup.select("table.wikitable"):
+        heads = [th.get_text(strip=True) for th in tb.select("tr th")]
+        idx = next((k for k, h in enumerate(heads) if h in col_names), None)
+        name_idx = next((k for k, h in enumerate(heads) if h in ("Security", "Company")), None)
+        if idx is None:
+            continue
+        out = []
+        for tr in tb.select("tr")[1:]:
+            tds = tr.find_all(["td", "th"])
+            if len(tds) > idx:
+                sym = tds[idx].get_text(strip=True).replace(".", "-")
+                nm = tds[name_idx].get_text(strip=True) if name_idx is not None and len(tds) > name_idx else sym
+                if re.fullmatch(r"[A-Z][A-Z\-]{0,6}", sym):
+                    out.append((sym, nm))
+        if len(out) >= 90:
+            return out
+    return []
+
+
+def index_members(cfg, log):
+    """{그룹명: [종목...]} — 코스피200/코스닥150은 시가총액 상위로 근사"""
+    res = {}
+    if cfg.get("kospi200", True):
+        lst = []
+        for pg in (1, 2):
+            lst += _one(f"https://m.stock.naver.com/api/stocks/marketValue/KOSPI?page={pg}&pageSize=100", "KR")
+        res["코스피200"] = lst[:200]
+    if cfg.get("kosdaq150", True):
+        lst = []
+        for pg in (1, 2):
+            lst += _one(f"https://m.stock.naver.com/api/stocks/marketValue/KOSDAQ?page={pg}&pageSize=100", "KR")
+        res["코스닥150"] = lst[:150]
+    for key, url, cols, fb in (("nasdaq100", "https://en.wikipedia.org/wiki/Nasdaq-100", ("Ticker", "Symbol"), ("NASDAQ", 100)),
+                               ("sp500", "https://en.wikipedia.org/wiki/List_of_S%26P_500_companies", ("Symbol", "Ticker"), ("NYSE", 400))):
+        if not cfg.get(key, True):
+            continue
+        label = "나스닥100" if key == "nasdaq100" else "S&P500"
+        try:
+            syms = _wiki_symbols(url, cols)
+            res[label] = [{"code": c, "name": n, "market": "US", "metric": ""} for c, n in syms]
+            src = "위키백과"
+        except Exception:  # noqa: BLE001
+            syms = []
+        if not syms:  # 대체: 네이버 해외 시가총액 순위
+            ex, n = fb
+            lst = []
+            for pg in range(1, n // 100 + 1):
+                lst += _one(f"https://api.stock.naver.com/stock/exchange/{ex}/marketValue?page={pg}&pageSize=100", "US")
+            res[label] = lst[:n]
+            src = "네이버 시총순위(근사)"
+        log(f"[지수] {label}: {src} {len(res[label])}개")
+    for k in ("코스피200", "코스닥150"):
+        if k in res:
+            log(f"[지수] {k}: 네이버 시총 상위(근사) {len(res[k])}개")
+    return res

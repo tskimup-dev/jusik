@@ -191,6 +191,7 @@ const strat=k=>(D.catalog.strategies.find(s=>s.key===k)||{short:k||"-"});
 
 /* ── 차트 (SVG 캔들) ── */
 function chart(st,{h=220,n=90,levels=[],box=null}={}){
+  if(!st.chart)return `<div class="note">신호가 없는 지수 구성 종목이라 차트 데이터는 생략했어요. 즐겨찾기나 관심 종목에 넣고 싶으면 알려주세요.</div>`;
   const C=st.chart,L=C.c.length,s=Math.max(0,L-n),W=640,H=h,pr=58,vh=Math.round(H*.16),ph=H-vh-18;
   const idx=[...Array(L-s).keys()].map(i=>i+s);
   let hi=-Infinity,lo=Infinity;
@@ -241,14 +242,14 @@ ${hits.length?`<ul class="chk-list">${hits.map(it=>`<li class="hit ${it.mine?"mi
 /* ── 탭: 오늘 ── */
 function renderToday(){
   const st=D.stocks,sells=st.filter(s=>s.holding&&s.holding.items.some(i=>i.hit&&i.mine)),
-    buys=st.filter(s=>s.signals.length).sort((a,b)=>a.signals[0].grade.localeCompare(b.signals[0].grade)),
-    quiet=st.filter(s=>!s.signals.length&&!(s.holding&&s.holding.items.some(i=>i.hit&&i.mine)));
+    buys=st.filter(s=>s.signals.length&&(s.tier!=="u"||s.buy_level==="강한 매수")).sort((a,b)=>a.signals[0].grade.localeCompare(b.signals[0].grade)),
+    quiet=st.filter(s=>s.tier!=="u"&&!s.signals.length&&!(s.holding&&s.holding.items.some(i=>i.hit&&i.mine)));
   let h=marketStrip();
   h+=`<h2>매도 점검 <span class="cnt">내 전략의 매도 규칙이 충족된 보유 종목</span></h2>`;
   h+=sells.length?`<div class="grid">${sells.map(s=>`<div class="card alert click" data-c="${esc(s.code)}">${head(s)}${holdSummary(s)}</div>`).join("")}</div>`:`<div class="empty">매도 규칙이 충족된 보유 종목이 없어요</div>`;
-  h+=`<h2>매수 규칙 충족 <span class="cnt">${buys.length}개 종목 · 오늘 종가 기준</span></h2>`;
+  h+=`<h2>매수 규칙 충족 <span class="cnt">${buys.length}개 · 관심·발굴 종목 전체 + 지수 종목은 강한 매수만 (나머지는 매수추천 탭)</span></h2>`;
   h+=buys.length?`<div class="grid">${buys.map(s=>{const g=s.signals[0];return `<div class="card click" data-c="${esc(s.code)}">${head(s)}${chart(s,{h:170,n:70,box:s.box,levels:[{y:g.stop,c:"var(--down)",t:"손절"},{y:g.target,c:"var(--up)",t:"목표"}]})}${s.signals.map(x=>sigBlock(s,x)).join("")}</div>`}).join("")}</div>`:`<div class="empty">오늘은 매수 규칙을 충족한 종목이 없어요. 규칙상 쉬는 날입니다.</div>`;
-  h+=`<h2>신호 없음 <span class="cnt">${quiet.length}개</span></h2><div class="note">${quiet.map(s=>`<a href="#" data-c="${esc(s.code)}">${esc(s.name)}</a>`).join(" · ")||"-"}</div>`;
+  h+=`<h2>신호 없음 <span class="cnt">관심·발굴 종목 ${quiet.length}개</span></h2><div class="note">${quiet.map(s=>`<a href="#" data-c="${esc(s.code)}">${esc(s.name)}</a>`).join(" · ")||"-"}</div>`;
   $("#today").innerHTML=h;
 }
 function marketStrip(){
@@ -286,8 +287,8 @@ function renderBuy(){
   let h=`<div class="note">매수 규칙이 충족된 종목이에요. <b>강한 매수</b> = A급 신호이거나, B급 이상 포함 전략 2개 이상 동시 신호. 각 카드의 <b>예약 주문 계획</b>대로 지정가·감시주문으로 넣으세요. 규칙 충족일 뿐 수익 보장은 아니에요.</div>${filterBar("bfa")}`;
   h+=`<h2>강한 매수 <span class="cnt">${strong.length}개</span></h2>`;
   h+=strong.length?`<div class="grid">${strong.map(s=>`<div class="card alert buy click" data-c="${esc(s.code)}">${head(s)}${chart(s,{h:150,n:60,box:s.box,levels:[{y:s.signals[0].stop,c:"var(--down)",t:"손절"},{y:s.signals[0].target,c:"var(--up)",t:"목표"}]})}${consensus(s)}${s.signals.map(x=>sigBlock(s,x)).join("")}</div>`).join("")}</div>`:`<div class="empty">조건에 맞는 강한 매수 종목이 없어요</div>`;
-  h+=`<h2>매수 신호 <span class="cnt">${rest.length}개 · 등급순</span></h2>`;
-  h+=rest.length?`<div class="grid">${rest.map(s=>`<div class="card click" data-c="${esc(s.code)}">${head(s)}${consensus(s)}${s.signals.map(x=>sigBlock(s,x)).join("")}</div>`).join("")}</div>`:`<div class="empty">없음</div>`;
+  h+=`<h2>매수 신호 <span class="cnt">${rest.length}개 · 등급순${rest.length>60?" · 상위 60개만 표시 (필터로 좁혀 보세요)":""}</span></h2>`;
+  h+=rest.length?`<div class="grid">${rest.slice(0,60).map(s=>`<div class="card click" data-c="${esc(s.code)}">${head(s)}${consensus(s)}${s.signals.map(x=>sigBlock(s,x)).join("")}</div>`).join("")}</div>`:`<div class="empty">없음</div>`;
   $("#buy").innerHTML=h;bindFilter("bfa",renderBuy);
 }
 function renderSell(){
@@ -300,7 +301,7 @@ function renderSell(){
   h+=`<h2>강한 매도 <span class="cnt">${sells.length}개</span></h2>`;
   h+=sells.length?`<div class="grid">${sells.map(s=>`<div class="card alert sell click" data-c="${esc(s.code)}">${head(s)}<div class="sig"><div class="row"><span>매도 점수</span><b class="num down">${s.virt.score}점</b></div>${chkList(s.virt.items,s.market,true)}<div class="plan"><b>보유 중이라면 (직장인용)</b><ul><li>다음 거래일 시가 매도 예약, 또는 오늘 저가 ${fmt(s.chart.l.at(-1),s.market)} 이탈 시 매도 감시주문</li><li>반등을 기다리며 버티지 않기 (리버모어·돌팬티: 원칙대로 매도)</li></ul></div></div></div>`).join("")}</div>`:`<div class="empty">조건에 맞는 강한 매도 종목이 없어요</div>`;
   h+=`<h2>매도 주의 <span class="cnt">${warn.length}개</span></h2><div class="note">${warn.map(s=>`<a href="#" data-c="${esc(s.code)}">${esc(s.name)} (${s.virt.score}점)</a>`).join(" · ")||"-"}</div>`;
-  h+=`<h2>전체 매도 점수 <span class="cnt">높은 순</span></h2><div class="tw"><table><thead><tr><th>종목</th><th>시장</th><th>현재가</th><th>등락</th><th>매도 점수</th><th>충족 규칙</th></tr></thead><tbody>${all.slice().sort((a,b)=>(b.virt?.score||0)-(a.virt?.score||0)).map(s=>`<tr data-c="${esc(s.code)}" style="cursor:pointer"><td><b>${esc(s.name)}</b></td><td>${s.market==="KR"?"🇰🇷 국장":"🇺🇸 미장"}</td><td class="num">${fmt(s.price,s.market)}</td><td class="num">${pct(s.chg)}</td><td class="num ${s.virt?.score>=3.5?"down":""}">${s.virt?.score??"-"}</td><td style="white-space:normal;text-align:left;font-size:12px">${(s.virt?.items||[]).filter(i=>i.hit).map(i=>esc(i.rule)).join(", ")||"-"}</td></tr>`).join("")}</tbody></table></div>`;
+  h+=`<h2>전체 매도 점수 <span class="cnt">높은 순 상위 150개</span></h2><div class="tw"><table><thead><tr><th>종목</th><th>시장</th><th>현재가</th><th>등락</th><th>매도 점수</th><th>충족 규칙</th></tr></thead><tbody>${all.slice().sort((a,b)=>(b.virt?.score||0)-(a.virt?.score||0)).slice(0,150).map(s=>`<tr data-c="${esc(s.code)}" style="cursor:pointer"><td><b>${esc(s.name)}</b></td><td>${s.market==="KR"?"🇰🇷 국장":"🇺🇸 미장"}</td><td class="num">${fmt(s.price,s.market)}</td><td class="num">${pct(s.chg)}</td><td class="num ${s.virt?.score>=3.5?"down":""}">${s.virt?.score??"-"}</td><td style="white-space:normal;text-align:left;font-size:12px">${(s.virt?.items||[]).filter(i=>i.hit).map(i=>esc(i.rule)).join(", ")||"-"}</td></tr>`).join("")}</tbody></table></div>`;
   $("#sell").innerHTML=h;bindFilter("bfs",renderSell);
 }
 function consensus(s){const c=s.consensus;if(!c||!c.target)return"";const up=(c.target/s.price-1)*100;
@@ -346,9 +347,16 @@ function renderDisc(){
 }
 
 /* ── 탭: 전체 ── */
+let q="";
 function renderAll(){
-  $("#all").innerHTML=`<h2>전체 종목 <span class="cnt">${D.stocks.length}개 · 누르면 상세</span></h2><div class="tw"><table><thead><tr><th>종목</th><th>시장</th><th>성격</th><th>현재가</th><th>등락</th><th>장세</th><th>200일선</th><th>신호</th><th>보유</th></tr></thead><tbody>
-${D.stocks.map(s=>`<tr class="click" data-c="${esc(s.code)}" style="cursor:pointer"><td><b>${esc(s.name)}</b> <span class="muted">${esc(s.code)}</span></td><td>${s.market==="KR"?"🇰🇷 국장":"🇺🇸 미장"}</td><td>${s.style?`<span class="kind ${s.style.kind}">${s.style.kind}</span>`:"-"}</td><td class="num">${fmt(s.price,s.market)}</td><td class="num">${pct(s.chg)}</td><td>${s.regime}</td><td>${s.above200?"위":"아래"}</td><td>${s.signals.map(g=>`<span class="g ${g.grade}" style="width:20px;height:20px;font-size:11px" title="${esc(g.short)}">${g.grade}</span> ${esc(g.short)}`).join("<br>")||"-"}</td><td>${s.holding?pct(s.holding.pnl_pct):"-"}</td></tr>`).join("")}</tbody></table></div>`;
+  const list=filt(D.stocks).filter(s=>!q||s.name.toLowerCase().includes(q)||s.code.toLowerCase().includes(q)||(s.tags||[]).some(t=>t[0].includes(q)));
+  const nk=D.stocks.filter(s=>s.market==="KR").length,nu=D.stocks.length-nk;
+  $("#all").innerHTML=`<h2>전체 종목 <span class="cnt">${D.stocks.length}개 (국장 ${nk} · 미장 ${nu}) · 누르면 상세</span></h2>
+<input id="q" placeholder="종목명·코드·그룹(예: 코스피200, S&P500) 검색" value="${esc(q)}" style="width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);font-size:14px;margin-bottom:8px">
+${filterBar("bfl")}<div class="note">${list.length}개 표시${list.length>300?" · 상위 300개만 (검색·필터로 좁혀 보세요)":""}</div><div class="tw"><table><thead><tr><th>종목</th><th>시장</th><th>성격</th><th>현재가</th><th>등락</th><th>장세</th><th>200일선</th><th>신호</th><th>보유</th></tr></thead><tbody>
+${list.slice(0,300).map(s=>`<tr class="click" data-c="${esc(s.code)}" style="cursor:pointer"><td><b>${esc(s.name)}</b> <span class="muted">${esc(s.code)}</span></td><td>${s.market==="KR"?"🇰🇷 국장":"🇺🇸 미장"}</td><td>${s.style?`<span class="kind ${s.style.kind}">${s.style.kind}</span>`:"-"}</td><td class="num">${fmt(s.price,s.market)}</td><td class="num">${pct(s.chg)}</td><td>${s.regime}</td><td>${s.above200?"위":"아래"}</td><td>${s.signals.map(g=>`<span class="g ${g.grade}" style="width:20px;height:20px;font-size:11px" title="${esc(g.short)}">${g.grade}</span> ${esc(g.short)}`).join("<br>")||"-"}</td><td>${s.holding?pct(s.holding.pnl_pct):"-"}</td></tr>`).join("")}</tbody></table></div>`;
+  const qi=$("#q");qi.oninput=()=>{q=qi.value.trim().toLowerCase();const p=qi.selectionStart;renderAll();const n=$("#q");n.focus();n.setSelectionRange(p,p)};
+  bindFilter("bfl",renderAll);
 }
 
 /* ── 상세 ── */

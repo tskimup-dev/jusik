@@ -157,32 +157,69 @@ def main():
                 items.append({"code": it["code"], "name": it["name"], "market": it["market"]})
                 seen.add(it["code"])
 
+    # 지수 구성 종목 (코스피200·코스닥150·나스닥100·S&P500): 가볍게 분석
+    n_core = len(items)
+    ucfg = {"kospi200": True, "kosdaq150": True, "nasdaq100": True, "sp500": True, **pf.get("universe", {})}
+    idx_groups = {}
+    if not demo and any(ucfg.values()):
+        try:
+            idx_groups = universe.index_members(ucfg, print)
+        except Exception as e:  # noqa: BLE001
+            errors.append(f"지수 구성 종목: {e}")
+    elif demo:
+        idx_groups = {"코스피200": [{"code": f"U{k:05d}", "name": f"데모대형{k}", "market": "KR", "metric": ""} for k in range(6)],
+                      "S&P500": [{"code": f"DUS{k}", "name": f"Demo SP{k}", "market": "US", "metric": ""} for k in range(4)]}
+    for grp, lst in idx_groups.items():
+        for it in lst:
+            tags.setdefault(it["code"], []).append([grp, ""])
+            if it["code"] not in seen:
+                items.append({"code": it["code"], "name": it["name"], "market": it["market"], "_u": True})
+                seen.add(it["code"])
+    bulk = {}
+    if not demo:
+        us = [it["code"] for it in items[n_core:] if it.get("market") == "US"]
+        if us:
+            bulk = data.yahoo_bulk(us, count)
+            print(f"[지수] 미국 일괄 시세 {len(bulk)}/{len(us)}개")
+    print(f"분석 대상: 핵심 {n_core}개 + 지수 구성 {len(items) - n_core}개")
+
     stocks, bt_all = [], {s.key: [] for s in ALL}
     for n, it in enumerate(items):
         mkt = it.get("market", "KR")
+        light = bool(it.get("_u"))
         try:
             if demo:
                 bars, src = data.demo_daily(n + 1, count, 50000 if mkt == "KR" else 150), "demo"
+            elif light and mkt == "US":
+                if it["code"] not in bulk:
+                    raise ValueError("야후 일괄 시세 없음")
+                bars, src = bulk[it["code"]], "yahoo"
             else:
                 bars, src = data.daily(it, count)
             if len(bars) < 30:
                 raise ValueError(f"상장 기간이 짧아 분석 불가 ({len(bars)}일)")
             B = prepare(bars)
             flow = None
-            if mkt == "KR":
+            tg = tags.get(it["code"], [])
+            res = analyze(it, B, pf, None, mkt_ok.get(mkt, True), tg) if light else None
+            if mkt == "KR" and (not light or res["signals"]):
                 try:
                     flow = data.demo_flow(n) if demo else data.kr_flow(it["code"], 20)
                 except Exception as e:  # noqa: BLE001
-                    errors.append(f"{it.get('name')} 수급: {e}")
-            res = analyze(it, B, pf, flow, mkt_ok.get(mkt, True), tags.get(it["code"], []))
+                    if not light:
+                        errors.append(f"{it.get('name')} 수급: {e}")
+                res = analyze(it, B, pf, flow, mkt_ok.get(mkt, True), tg)
+            elif res is None:
+                res = analyze(it, B, pf, flow, mkt_ok.get(mkt, True), tg)
+            res["tier"] = "u" if light else "core"
             res["source"] = src
             res["tags"] = tags.get(it["code"], [])
-            if not demo:
+            if not demo and (not light or res["signals"]):
                 try:
                     res["consensus"] = data.consensus(it)
                 except Exception:  # noqa: BLE001
                     res["consensus"] = None
-            else:
+            elif demo:
                 res["consensus"] = {"target": round(res["price"] * 1.18, 2), "opinion": "매수"}
             cost = st.get("cost_pct_kr", 0.25) if mkt == "KR" else st.get("cost_pct_us", 0.1)
             res["backtest"] = {}
@@ -191,7 +228,9 @@ def main():
                 for t in trs:
                     t["name"] = res["name"]
                 bt_all[s.key] += trs
-                res["backtest"][s.key] = {"stats": backtest.stats(trs), "trades": trs[-12:]}
+                res["backtest"][s.key] = {"stats": backtest.stats(trs), "trades": [] if light else trs[-12:]}
+            if light and not res["signals"] and not res["virt"]["level"]:
+                res["chart"] = None  # 용량 절약: 신호 없는 지수 종목은 차트 생략
             stocks.append(res)
         except Exception as e:  # noqa: BLE001
             if "상장 기간" in str(e):
@@ -200,7 +239,7 @@ def main():
                 errors.append(f"{it.get('name', it['code'])}: {type(e).__name__} {e}")
                 traceback.print_exc()
         if not demo:
-            time.sleep(0.4)
+            time.sleep(0.1 if light else 0.4)
 
     summary = {}
     for s in ALL:
@@ -230,7 +269,9 @@ def main():
         "max_position_pct": pf.get("max_position_pct", 30), "bt_days": bt_days,
         "indices": indices, "market_ok": mkt_ok, "foreign": fx,
         "stocks": stocks,
-        "discover": {c: {"label": universe.CATS[c], "items": v} for c, v in disc.items()}, "bt_summary": summary, "catalog": strategy_catalog(), "errors": errors,
+        "discover": {**{c: {"label": universe.CATS[c], "items": v} for c, v in disc.items()},
+                     **{"idx_" + g: {"label": g + (" (시총 상위 근사)" if g in ("코스피200", "코스닥150") else ""), "items": v}
+                        for g, v in idx_groups.items()}}, "bt_summary": summary, "catalog": strategy_catalog(), "errors": errors,
     }
     raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
     enc = encrypt(gzip.compress(raw), pw)
