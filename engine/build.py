@@ -11,6 +11,7 @@ import base64
 import gzip
 import json
 import os
+import re
 import sys
 import time
 import traceback
@@ -236,8 +237,10 @@ def main():
                 sec_map[it["code"]] = (it["sector"], it.get("industry", ""))
     if not demo:
         try:
-            for code, nm in universe.kr_sectors(print).items():
-                sec_map.setdefault(code, (nm, ""))
+            kr_codes = sorted({x["code"] for x in items + [y for lst in idx_groups.values() for y in lst]
+                               if x.get("market", "KR") == "KR" and re.fullmatch(r"\d{6}", str(x["code"]))})
+            for code, v in universe.kr_sectors(print, kr_codes).items():
+                sec_map.setdefault(code, v)
         except Exception as e:  # noqa: BLE001
             print(f"[섹터] 국내 업종 실패: {e}")
     else:

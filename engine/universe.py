@@ -290,25 +290,75 @@ GICS_KO = {"Information Technology": "정보기술", "Health Care": "헬스케�
            "Materials": "소재"}
 
 
-def kr_sectors(log):
-    """네이버 업종별 시세 → {종목코드: 업종명}"""
-    r = _get("https://finance.naver.com/sise/sise_group.naver?type=upjong")
-    html = r.content.decode("euc-kr", "ignore")
+YF_SECTOR_KO = {"Technology": "정보기술", "Healthcare": "헬스케어", "Financial Services": "금융",
+                "Consumer Cyclical": "경기소비재", "Consumer Defensive": "필수소비재", "Industrials": "산업재",
+                "Basic Materials": "소재", "Energy": "에너지", "Utilities": "유틸리티",
+                "Communication Services": "커뮤니케이션", "Real Estate": "부동산"}
+
+
+def _kr_sectors_mobile(log):
+    """m.stock 업종 API: 업종 목록 → 업종별 종목"""
+    js = _get("https://m.stock.naver.com/api/stocks/industry?page=1&pageSize=100").json()
     groups = {}
-    for no, nm in re.findall(r'upjong[^"\'>]*?no=(\d+)[^>]*>\s*(?:<[^>]+>\s*)*([^<]+?)\s*<', html):
-        groups.setdefault(no, nm.strip())
+    for lst in _walk(js):
+        for g in lst:
+            no = g.get("no") or g.get("industryCode") or g.get("groupNo") or g.get("code")
+            nm = g.get("name") or g.get("industryName") or g.get("groupName")
+            if no and nm and not str(no).isalpha():
+                groups[str(no)] = nm
     if not groups:
-        k = html.find("no=")
-        log(f"[섹터] 업종 목록 해석 실패 (응답 {r.status_code}, {len(html)}자): " + re.sub(r"\s+", " ", html[max(0, k - 150):k + 150]))
+        log(f"[섹터] 모바일 업종 목록 비어 있음: {str(js)[:200]}")
     out = {}
     import time as _t
     for no, nm in groups.items():
         try:
-            h = _get(f"https://finance.naver.com/sise/sise_group_detail.naver?type=upjong&no={no}").content.decode("euc-kr", "ignore")
-            for code in set(re.findall(r"code=(\d{6})", h)):
-                out[code] = nm
+            j = _get(f"https://m.stock.naver.com/api/stocks/industry/{no}?page=1&pageSize=100").json()
+            for lst in _walk(j):
+                for x in lst:
+                    code = x.get("itemCode") or x.get("reutersCode") or x.get("code")
+                    if code and re.fullmatch(r"\d{6}|\d{5}[A-Z0-9]", str(code)):
+                        out[str(code)] = nm
         except Exception:  # noqa: BLE001
             pass
-        _t.sleep(0.1)
-    log(f"[섹터] 국내 업종 {len(groups)}개, 종목 {len(out)}개 매핑")
+        _t.sleep(0.05)
+    log(f"[섹터] 네이버 모바일 업종 {len(groups)}개, 종목 {len(out)}개 매핑")
+    return out
+
+
+def _kr_sectors_yahoo(codes, log):
+    """야후 종목 정보의 섹터(영문 → 한글)"""
+    import yfinance as yf
+    from concurrent.futures import ThreadPoolExecutor
+
+    def one(code):
+        for suf in (".KS", ".KQ"):
+            try:
+                inf = yf.Ticker(code + suf).info or {}
+                if inf.get("sector"):
+                    return code, YF_SECTOR_KO.get(inf["sector"], inf["sector"]), inf.get("industry", "")
+            except Exception:  # noqa: BLE001
+                pass
+        return code, None, ""
+    out = {}
+    with ThreadPoolExecutor(8) as ex:
+        for code, sc, ind in ex.map(one, codes):
+            if sc:
+                out[code] = (sc, ind)
+    log(f"[섹터] 야후 섹터 {len(out)}/{len(codes)}개 매핑")
+    return out
+
+
+def kr_sectors(log, codes=()):
+    """국내 업종 → {종목코드: (업종명, 세부)}. 네이버 모바일 API → 야후 섹터 순으로 시도"""
+    out = {}
+    try:
+        out = {k: (v, "") for k, v in _kr_sectors_mobile(log).items()}
+    except Exception as e:  # noqa: BLE001
+        log(f"[섹터] 네이버 업종 실패: {e}")
+    rest = [c for c in codes if c not in out]
+    if rest and len(out) < len(codes) * 0.5:
+        try:
+            out.update(_kr_sectors_yahoo(rest, log))
+        except Exception as e:  # noqa: BLE001
+            log(f"[섹터] 야후 섹터 실패: {e}")
     return out
