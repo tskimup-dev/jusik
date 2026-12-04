@@ -516,7 +516,7 @@ ${tb("all","전체")}<h2>진입 시 장세별 <span class="cnt">돈타쿠 규칙
 }
 
 /* ── 탭: 규칙 ── */
-const FAMT={turtle:"터틀 돌파 (20일·55일, 같은 매매법의 두 버전)",bollinger:"볼린저밴드 (쌍바닥·수축 돌파)",ob:"오더블록·매물대 되돌림 (장악형 기준 · 추세 전환+거래량 기준)"};
+const FAMT={turtle:"터틀 돌파 (20일·55일, 같은 매매법의 두 버전)",bollinger:"볼린저밴드 (쌍바닥·수축 돌파)",ob:"오더블록·매물대 되돌림 (장악형 기준 · 추세 전환+거래량 기준)",gc:"골든크로스 (20/60 교차 · 진짜 골든크로스 중간선 눌림)"};
 const GR={A:0,B:1,C:2};
 const pick=(s,txt,cls)=>`<span class="pick ${cls||""}" data-c="${esc(s.code)}">${s.market==="KR"?"🇰🇷":"🇺🇸"} ${esc(s.name)}${txt?` <b>${txt}</b>`:""}</span>`;
 function btLine(keys){return keys.map(k=>{const b=(D.bt_summary[k]||{}).all||{};const n=strat(k).short;

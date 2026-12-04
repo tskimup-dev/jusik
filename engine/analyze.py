@@ -178,7 +178,7 @@ def analyze(item, B, pf, flow, mkt_ok, tags=()):
         sg = {"key": s.key, "short": s.short, "name": s.name, "note": x["note"], "grade": g, "reasons": reasons,
               "entry": _r(entry, mkt), "stop": _r(x["stop"], mkt), "target": _r(x["target"], mkt), "rr": rr,
               "stop_pct": round((entry - x["stop"]) / entry * 100, 2), "qty": qty, "risk_amt": risk_amt,
-              "chase": x.get("chase"), "fam": s.fam(), "fit": s.fit, "fit_why": s.fit_why, "buy_k": _r(x.get("buy_k"), mkt), "half": x.get("half", False)}
+              "chase": x.get("chase"), "fam": s.fam(), "fit": s.fit, "fit_why": s.fit_why, "buy_k": _r(x.get("buy_k"), mkt), "half": x.get("half", False), "target2": _r(x.get("target2"), mkt)}
         if s.entry_close and mkt == "US":
             sg["fit"], sg["fit_why"] = "hard", "미장 종가는 한국 시간 새벽 6시 — 종가 매수는 직장인이 하기 어려움"
         sg["plan"] = order_plan(sg, s.key, mkt, None)
@@ -303,7 +303,8 @@ def order_plan(sig, strat_key, mkt, cb):
     else:
         lines.append(f"매수: 다음 거래일 지정가 {_f(cap)} 이하에서만 (그 위로 갭상승하면 추격 금지)")
         if tg and sig.get("half"):
-            lines.append(f"익절: {_f(tg)}에 절반 지정가 매도 → 체결되면 나머지 손절을 매수가(본전)로 올리기")
+            lines.append(f"익절: {_f(tg)}에 절반 지정가 매도 → 체결되면 나머지 손절을 매수가(본전)로 올리기"
+                         + (f", 나머지는 {_f(sig['target2'])} 지정가" if sig.get("target2") else ""))
         elif tg:
             lines.append(f"익절: 목표가 {_f(tg)} 지정가 매도 예약")
         else:

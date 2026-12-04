@@ -105,7 +105,7 @@ class Turtle55(Strategy):
 
 class MACross(Strategy):
     fit_why = "종가로 판단, 하루 한 번 확인"
-    key, short = "macross", "20/60 교차"
+    key, short, family = "macross", "20/60 교차", "gc"
     name = "이동평균 20/60 골든크로스"
     videos = [("부자회사원 · 터틀의 방식", YT + "40hNEL9Cc7Y")]
     rules = ["20일선이 60일선을 위로 교차하면 매수", "20일선이 60일선 아래로 교차하면 매도",
@@ -929,9 +929,68 @@ class SMCZone(Strategy):
         return _stop_target_exit(B, j, tr)
 
 
+class GoldenMid(Strategy):
+    fit_why = "중간선에 알림만 걸어 두고, 반등 양봉 종가 확인 후 매수 · 손절과 분할 익절은 예약"
+    key, short, family = "gcmid", "진짜 골든크로스 눌림", "gc"
+    name = "진짜 골든크로스 → 중간선 눌림 반등 매수 (김진리)"
+    videos = [("김진리 · 골든크로스 정석대로 사면 물리는 이유", YT + "5vcyOyCtaVE")]
+    rules = ["골든크로스가 뜰 땐 이미 많이 오른 뒤 — 크로스에서 바로 사면 줄 맨 끝에 서는 것, 횡보장에선 가짜 크로스가 반복",
+             "진짜 골든크로스 3조건: ① 5일선이 20일선을 뚫음 ② 20일선이 5봉 전보다 높음(위로 향함) ③ 거래량 5일 평균 > 거래량 20일 평균",
+             "매수 1단계: 크로스 전 바닥과 크로스 뒤 고점의 중간(0.5)에 선을 긋고 알림 — 고점이 새로 생기면 중간선도 올림",
+             "2단계: 가격이 중간선에 닿았을 때 20일선이 아직 위로 향하는지 확인 (꺾였으면 패스)",
+             "3단계: 양봉이면서 직전 캔들 고가 위로 마감한 '반등 캔들'의 종가에 매수",
+             "손절: 크로스 전 바닥 살짝 아래 / 익절: 전고점에서 절반 → 나머지 손절을 매수가로 → 최종 목표 = 전고점 + (전고점 − 바닥)",
+             "중간선 터치 후 10봉 안에 반등 캔들이 없으면 넘김, 바닥이 깨지면 끝, 두 달(약 40봉) 안 내려오면 알림 삭제",
+             "거래 적은 종목·하루 수십 % 움직이는 테마주에는 쓰지 않음 — 시가총액 큰 종목만",
+             "놓친 매매는 손실이 아니다: 안 내려오고 계속 오르면 그냥 보냄 (추격 금지)"]
+
+    def entry(self, B, i):
+        if i < 70 or None in (B["sma20"][i], B["sma20"][i - 5], B["adr20"][i]):
+            return None
+        s5, s20, v, bars, c = B["sma5"], B["sma20"], B["v"], B["bars"], B["c"]
+        if B["adr20"][i] > 6 or c[i] * (B["vol20"][i] or 0) < (1e10 if B.get("mkt", "KR") == "KR" else 1e8):
+            return None
+        t, p = bars[i], bars[i - 1]
+        if not (t["c"] > t["o"] and t["c"] > p["h"] and s20[i] > s20[i - 5]):
+            return None
+        vma = lambda k, n: sum(v[k - n + 1:k + 1]) / n  # noqa: E731
+        for g in range(i - 2, i - 41, -1):
+            if None in (s5[g], s20[g], s5[g - 1], s20[g - 1], s20[g - 5]):
+                return None
+            if not (s5[g - 1] <= s20[g - 1] and s5[g] > s20[g]):
+                continue
+            if not (s20[g] > s20[g - 5] and vma(g, 5) > vma(g, 20)):
+                return None  # 가장 최근 크로스가 가짜면 쉬기
+            bottom = min(B["l"][g - 20:g + 1])
+            after = bars[g:i]
+            if min(b["l"] for b in after + [t]) <= bottom:
+                return None  # 바닥 깨짐
+            top_k = max(range(g, i), key=lambda k: bars[k]["h"])
+            top = bars[top_k]["h"]
+            mid = (bottom + top) / 2
+            touch = next((k for k in range(top_k + 1, i + 1) if bars[k]["l"] <= mid), None)
+            if touch is None or i - touch > 10 or top <= c[i] * 1.01:
+                return None
+            return {"stop": bottom * 0.99, "target": top, "half": True, "target2": top + (top - bottom),
+                    "note": f"진짜 골든크로스 뒤 중간선 {mid:,.2f} 눌림 → 반등 양봉, 전고점 {top:,.2f} 절반·최종 {top + (top - bottom):,.2f}"}
+        return None
+
+    def update(self, B, j, tr):
+        b = B["bars"][j]
+        if b["l"] <= tr["stop"]:
+            return (min(b["o"], tr["stop"]), "손절" if tr["stop"] < tr["entry"] else "절반 익절 후 본전 청산")
+        if not tr["parts"] and tr.get("target") and b["h"] >= tr["target"]:
+            tr["parts"].append((0.5, max(b["o"], tr["target"])))
+            tr["stop"], tr["target"] = tr["entry"], tr.get("t2")
+            return None
+        if tr["parts"] and tr.get("target") and b["h"] >= tr["target"]:
+            return (max(b["o"], tr["target"]), "최종 목표가")
+        return None
+
+
 ALL = [Turtle20(), Turtle55(), MACross(), Qullamaggie(), PatrickBox(), ICTSweep(), KangPullback(),
        MA20Turn(), Kojiro(), Livermore(), ONeilBase(), BollingerW(), BollingerSqueeze(), Emmanuel(), KimNewHigh(), CloseBet(),
-       LarryVB(), OrderBlock(), SMCZone(), CandleSetup(), LeeTrend(), VolumeMFI()]
+       LarryVB(), OrderBlock(), SMCZone(), GoldenMid(), CandleSetup(), LeeTrend(), VolumeMFI()]
 BY_KEY = {s.key: s for s in ALL}
 
 # 대시보드 '전략 설명' 탭에 함께 보여줄 공통 원칙
@@ -977,11 +1036,12 @@ PRINCIPLES = [
                "단기 매매 자금과 장기 자금을 분리: 단기는 계속 매매, 쌓인 자산으로 장기 투자",
                "전문가 말은 정보로만 듣고, 사고팔지는 내 기준과 내 시나리오(얼마를, 어디서, 최악이면 어떻게)로 결정",
                "이 사이트: 오늘 메뉴 '반토막 전략' 표에 지수별 최고점 대비 하락률과 1·2·3차 가격, 지금 할 일을 매번 계산"]},
-    {"title": "원칙을 지키는 법 (상승효과TV · 머니벌크업 · 쉽알남)",
-     "videos": [("상승효과TV · 10가지 투자원칙", YT + "tcU5XihZAUk"), ("머니벌크업 · 규칙이 중요한 이유", YT + "XoekvY4tk10"),
+    {"title": "원칙을 지키는 법 (상승효과TV · 머니벌크업 · 쉽알남 · 김진리)",
+     "videos": [("김진리", YT + "5vcyOyCtaVE"), ("상승효과TV · 10가지 투자원칙", YT + "tcU5XihZAUk"), ("머니벌크업 · 규칙이 중요한 이유", YT + "XoekvY4tk10"),
                 ("쉽알남", YT + "-Tp2fhvVVGM")],
      "rules": ["매매법을 계속 바꾸지 말고 익숙한 것 1~2개만: 누가 봐도 같은 진입 조건(이평선·볼린저 등)을 정한다",
                "조건이 나오면 들어가고, 안 나오면 아무것도 하지 않는다", "매매일지는 간단하게: 종목·포지션·손익·진입 근거·차트",
+               "놓친 매매는 손실이 아니다 — 대부분의 손실은 몰라서가 아니라 못 기다려서 생긴다 (김진리)",
                "기록이 쌓이면 어떤 장세에서 이기고 지는지 보인다 → 이 사이트의 '백테스트' 메뉴가 그 기록 역할",
                "살 때는 신중히(분할), 팔 때는 과감히: 산 이유가 사라지면 미련 없이", "공포에 사고 환희에 판다 — 감정 대신 미리 정한 기준으로",
                "뉴스는 '왜 지금 나왔나'를 먼저 생각: 많이 떨어진 뒤 악재는 매수 기회, 오를 만큼 오른 뒤 호재는 매도 신호일 수 있음",

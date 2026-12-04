@@ -26,7 +26,7 @@ def run(B, strat, cost_pct=0.25, start=210):
             rr = (tgt - B["c"][i]) / (B["c"][i] - sig["stop"]) if B["c"][i] > sig["stop"] else 1.5
             tgt = entry + rr * r0
         tr = {"entry": entry, "stop": sig["stop"], "target": tgt, "r0": r0, "in_idx": i if strat.entry_close else i + 1, "parts": [],
-              "exit5": sig.get("exit5", False)}
+              "exit5": sig.get("exit5", False), "t2": sig.get("target2")}
         reg = regime(B, i)
         above200 = B["sma200"][i] is not None and B["c"][i] > B["sma200"][i]
         out = None
