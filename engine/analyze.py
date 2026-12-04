@@ -178,7 +178,9 @@ def analyze(item, B, pf, flow, mkt_ok, tags=()):
         sg = {"key": s.key, "short": s.short, "name": s.name, "note": x["note"], "grade": g, "reasons": reasons,
               "entry": _r(entry, mkt), "stop": _r(x["stop"], mkt), "target": _r(x["target"], mkt), "rr": rr,
               "stop_pct": round((entry - x["stop"]) / entry * 100, 2), "qty": qty, "risk_amt": risk_amt,
-              "chase": x.get("chase"), "fam": s.fam(), "buy_k": _r(x.get("buy_k"), mkt), "half": x.get("half", False)}
+              "chase": x.get("chase"), "fam": s.fam(), "fit": s.fit, "fit_why": s.fit_why, "buy_k": _r(x.get("buy_k"), mkt), "half": x.get("half", False)}
+        if s.entry_close and mkt == "US":
+            sg["fit"], sg["fit_why"] = "hard", "미장 종가는 한국 시간 새벽 6시 — 종가 매수는 직장인이 하기 어려움"
         sg["plan"] = order_plan(sg, s.key, mkt, None)
         sigs.append(sg)
     sigs.sort(key=lambda s: s["grade"])
@@ -203,9 +205,17 @@ def analyze(item, B, pf, flow, mkt_ok, tags=()):
     v = holding_check(B, {}, mkt)
     w = {"sma5": 0.5, "sma10": 0.5, "dd10": 0.5, "obdown": 0.5}
     score = sum(w.get(it["key"], 1) for it in v["items"] if it["hit"])
-    out["virt"] = {"items": v["items"], "score": score,
+    hard_exit = {"sweephi"}  # 분봉 성격(ICT) — 직장인 적용 어려움
+    for it in v["items"]:
+        it["fit"] = "hard" if it["key"] in hard_exit else "ok"
+    score_ok = sum(w.get(it["key"], 1) for it in v["items"] if it["hit"] and it["fit"] == "ok")
+    out["virt"] = {"items": v["items"], "score": score, "score_ok": score_ok,
                    "level": "강한 매도" if score >= 3.5 else "매도 주의" if score >= 2 else ""}
     grades = [g["grade"] for g in sigs]
+    ok_sigs = [g for g in sigs if g["fit"] == "ok"]
+    ok_fam = len({g["fam"] for g in ok_sigs})
+    og = [g["grade"] for g in ok_sigs]
+    out["buy_ok"] = ("강한 매수" if "A" in og or (og.count("B") + og.count("A") >= 1 and ok_fam >= 2) else "매수 신호" if ok_sigs else "")
     out["buy_level"] = ("강한 매수" if "A" in grades or (grades.count("B") + grades.count("A") >= 1 and n_fam >= 2)
                         else "매수 신호" if sigs else "")
     out["style"] = style(item, B, tags)
@@ -306,5 +316,5 @@ def order_plan(sig, strat_key, mkt, cb):
 def strategy_catalog():
     from strategies import PRINCIPLES
     return {"strategies": [{"key": s.key, "short": s.short, "name": s.name, "rules": s.rules,
-                            "videos": s.videos, "trend": s.trend, "fam": s.fam()} for s in ALL],
+                            "videos": s.videos, "trend": s.trend, "fam": s.fam(), "fit": s.fit, "fit_why": s.fit_why} for s in ALL],
             "principles": PRINCIPLES, "exits": STRAT_EXITS, "by_key": list(BY_KEY)}

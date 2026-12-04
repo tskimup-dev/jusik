@@ -32,6 +32,7 @@ class Strategy:
     videos = []
     rules = []
     trend = True  # 추세 순방향 전략인지 (역추세면 파비오 규칙상 C급)
+    fit, fit_why = "ok", ""  # 직장인·5천만원 미만 계좌에 바로 적용 가능한지 (ok / hard)
     family = ""  # 같은 매매법 묶음 (규칙 탭에서 한 카드로 합치고, 동시 신호 개수에서 한 번만 셈)
 
     def fam(self):
@@ -45,6 +46,7 @@ class Strategy:
 
 
 class Turtle20(Strategy):
+    fit_why = "종가 기준 돌파, 손절·추적청산 모두 감시주문으로 가능"
     key, short, family = "turtle20", "터틀 20일", "turtle"
     name = "터틀 시스템1: 20일 신고가 돌파"
     videos = [("슈퍼트레이더", YT + "sTSvaQ9336M"), ("부자회사원 · 터틀의 방식", YT + "40hNEL9Cc7Y"),
@@ -73,6 +75,7 @@ class Turtle20(Strategy):
 
 
 class Turtle55(Strategy):
+    fit_why = "종가 기준, 보유 기간이 길어 직장인에게 맞음"
     key, short, family = "turtle55", "터틀 55일", "turtle"
     name = "터틀 시스템2: 55일 신고가 돌파 + 4ATR 추적청산"
     videos = [("부자회사원 · 투자 말고 트레이딩", YT + "Zi6rGO2qyjs")]
@@ -101,6 +104,7 @@ class Turtle55(Strategy):
 
 
 class MACross(Strategy):
+    fit_why = "종가로 판단, 하루 한 번 확인"
     key, short = "macross", "20/60 교차"
     name = "이동평균 20/60 골든크로스"
     videos = [("부자회사원 · 터틀의 방식", YT + "40hNEL9Cc7Y")]
@@ -123,6 +127,7 @@ class MACross(Strategy):
 
 
 class Qullamaggie(Strategy):
+    fit, fit_why = "hard", "장중 고점을 뚫는 순간 사고 당일 저가로 손절하는 매매 — 장중 대응이 핵심"
     key, short = "qulla", "쿨라매기 돌파"
     name = "쿨라매기 돌파 (급등 후 수렴 → 돌파)"
     videos = [("손절봇", YT + "9mhbF8oM8Z8")]
@@ -178,6 +183,7 @@ class Qullamaggie(Strategy):
 
 
 class PatrickBox(Strategy):
+    fit_why = "박스 하단 지정가 매수 + 손절 감시주문"
     key, short = "patrick", "패트릭 박스"
     name = "패트릭 닐 박스 매매"
     videos = [("차트슈타인", YT + "FXD1OFjkpzs")]
@@ -218,6 +224,7 @@ class PatrickBox(Strategy):
 
 
 class ICTSweep(Strategy):
+    fit, fit_why = "hard", "원래 분봉 스윕·다음 봉 반응을 보는 기법 — 일봉판은 신호가 늦고 역추세라 소액 직장인에겐 비추천"
     key, short = "ict", "ICT 유동성 스윕"
     name = "ICT 유동성 사냥 (저점 스윕 후 복귀)"
     videos = [("트레이더 블랙 · JadeCap", YT + "SK5z_T0GtZ8")]
@@ -250,6 +257,7 @@ class ICTSweep(Strategy):
 
 
 class KangPullback(Strategy):
+    fit_why = "종가 매매는 국장 대체거래소(NXT) 18~20시로 가능"
     key, short = "kang", "강창권 눌림 종가"
     name = "강창권 장대양봉 후 조정 종가매매"
     videos = [("부자회사원 · 강창권 실전 주식투자기법", YT + "SN89jW86s-g"), ("슈퍼트레이더 · 거래량 보는 법", YT + "Ab9vMgC--H8")]
@@ -317,6 +325,7 @@ def _value(B, k):
 
 
 class MA20Turn(Strategy):
+    fit_why = "종가로 판단, 다음 날 지정가"
     key, short = "ma20turn", "20일선 변곡"
     name = "20일선 하락→상승 변곡점 매수 (세력선)"
     videos = [("슈퍼개미 차트픽", YT + "gpsNL5axmEI")]
@@ -345,6 +354,7 @@ class MA20Turn(Strategy):
 
 
 class Kojiro(Strategy):
+    fit_why = "종가로 판단, 하루 한 번 확인"
     key, short = "kojiro", "이평 대순환"
     name = "이동평균선 대순환 (5·20·40일, 고지로 강사)"
     videos = [("부자회사원 · 이동평균선 투자법", YT + "lCIw8uaHAJE")]
@@ -376,6 +386,7 @@ class Kojiro(Strategy):
 
 
 class Livermore(Strategy):
+    fit, fit_why = "hard", "핵심인 10→20→30→40% 불타기와 클라이맥스 매도는 장중 감시·큰 자금이 필요 (1단위 돌파만은 가능)"
     key, short = "livermore", "리버모어 피벗"
     name = "제시 리버모어 피벗 돌파 + 피라미딩"
     videos = [("차트슈타인 · 제시 리버모어", YT + "PgVNhywf--s")]
@@ -414,6 +425,7 @@ class Livermore(Strategy):
 
 
 class ONeilBase(Strategy):
+    fit_why = "직장인 추세추종 영상 기준 — 아침 예약·퇴근 후 점검"
     key, short = "oneil", "베이스 돌파"
     name = "오닐·미너비니 베이스 돌파 (컵·VCP·W·깃발)"
     videos = [("부자회사원 · 추세추종 매수매도 바이블", YT + "2F0FinMjh_Y")]
@@ -452,6 +464,7 @@ class ONeilBase(Strategy):
 
 
 class BollingerW(Strategy):
+    fit_why = "종가 확인 후 지정가"
     key, short = "bbw", "볼린저 쌍바닥"
     family = "bollinger"
     name = "존 볼린저 W 쌍바닥"
@@ -484,6 +497,7 @@ class BollingerW(Strategy):
 
 
 class BollingerSqueeze(Strategy):
+    fit_why = "종가 확인 후 지정가"
     key, short = "bbsq", "볼린저 스퀴즈"
     family = "bollinger"
     name = "볼린저밴드 수축 후 돌파"
@@ -514,6 +528,7 @@ class BollingerSqueeze(Strategy):
 
 
 class Emmanuel(Strategy):
+    fit_why = "종가로 판단"
     key, short = "squeeze200", "20·200 수렴"
     name = "임마누엘 20일·200일선 수렴 돌파"
     videos = [("차트 승부사 고니", YT + "z-jew4y_D0Y")]
@@ -542,6 +557,7 @@ class Emmanuel(Strategy):
 
 
 class KimNewHigh(Strategy):
+    fit_why = "종가 매수는 NXT, 5일선 이탈 매도는 감시주문"
     key, short = "kimyj", "신고가 상승음봉"
     name = "김영준 신고가 상승음봉 · 박스 돌파 후 역망치"
     videos = [("부자회사원 · 실전투자의 비밀", YT + "GPEHVfqwiTQ"), ("부자회사원 · 이종호 대형주 추세추종", YT + "PkIDWRnexHk")]
@@ -588,6 +604,7 @@ class KimNewHigh(Strategy):
 
 
 class CloseBet(Strategy):
+    fit_why = "국장은 NXT 18~20시 매수 + 다음 날 지정가 익절 예약"
     key, short = "closebet", "종가배팅"
     name = "종가배팅 (돌팬티·신정재: 신고가·좁은 이격·깔끔한 양봉·거래량·조정기간)"
     videos = [("부자회사원 · 종가베팅 4인", YT + "tl2xQbATydA"), ("부자회사원 · 신정재 종가베팅", YT + "2BjAgJIglAs")]
@@ -623,6 +640,7 @@ class CloseBet(Strategy):
 
 # ═════════════ 3차 학습 영상 (2026-12-04) ═════════════
 class LarryVB(Strategy):
+    fit, fit_why = "hard", "9시 시가를 보고 바로 '시가+K' 주문을 넣어야 함 — 출근 시간과 겹침"
     key, short = "larry", "변동성 돌파"
     name = "래리 윌리엄스 변동성 돌파 (전일 변동폭 × 0.5)"
     videos = [("돈이 만든 세계 · 래리 윌리엄스", YT + "x5fBdDht5xU"),
@@ -655,7 +673,8 @@ class LarryVB(Strategy):
 
 
 class OrderBlock(Strategy):
-    key, short = "ob", "오더블록 눌림"
+    fit_why = "구간 지정가 매수 + 손절·절반 익절 예약"
+    key, short, family = "ob", "오더블록 눌림", "ob"
     name = "오더블록 눌림 매수 + 반익절·반본절 (쉽알남 · 슈퍼트레이더)"
     videos = [("쉽알남 · 투자 초보자 필수 영상", YT + "-Tp2fhvVVGM"), ("슈퍼트레이더 · 캔들 차트 보는 법", YT + "DtXM8CcpZZ0")]
     rules = ["오더블록: 앞 음봉의 몸통을 다음 양봉 몸통이 통째로 감싸면(상승장악형), 감싸진 음봉 몸통 구간이 지지 구간",
@@ -710,6 +729,7 @@ def _two_r(B, i, x):
 
 
 class CandleSetup(Strategy):
+    fit_why = "종가 패턴 확인 후 다음 날 지정가, 손절·익절 예약"
     key, short = "candle", "캔들 패턴"
     name = "캔들 패턴 확인 매매 (인사이드바·상승삼법·적삼병·모닝스타·장악형 확인)"
     videos = [("슈퍼트레이더 · 캔들 차트 보는 법", YT + "DtXM8CcpZZ0"), ("슈퍼트레이더 · 캔들 (타니샤 가르그)", YT + "VDRLkLB6AFw")]
@@ -773,6 +793,7 @@ class CandleSetup(Strategy):
 
 
 class LeeTrend(Strategy):
+    fit_why = "눌림 지정가 매수 + 다음 날 +5% 지정가 매도 예약 (5천만원 이하는 미수·레버리지 없이)"
     key, short = "jhlee", "대형주 추세 눌림"
     name = "이종호(전황) 대형주 추세추종 눌림 매수"
     videos = [("부자회사원 · 이종호 대형주 추세추종 투자법칙", YT + "PkIDWRnexHk")]
@@ -821,6 +842,7 @@ class LeeTrend(Strategy):
 
 
 class VolumeMFI(Strategy):
+    fit_why = "종가 확인 후 NXT 또는 다음 날 지정가"
     key, short = "volmfi", "거래량 3박자"
     name = "거래량 3박자: MFI 상승 다이버전스 + 200일선 위 + 볼륨 오실레이터 상승"
     videos = [("슈퍼트레이더 · 거래량 보는 법", YT + "Ab9vMgC--H8")]
@@ -859,9 +881,57 @@ class VolumeMFI(Strategy):
         return None
 
 
+class SMCZone(Strategy):
+    fit_why = "손절·익절을 한 번에 걸고 끝 — 직장인에 딱 맞는 방식"
+    key, short, family = "smc", "추세전환 매물대", "ob"
+    name = "추세 전환 + 매물대 되돌림 (트레이딩뷰 1위 지표 쉬운 버전 · 스마트머니)"
+    videos = [("매매법아카이브 · 트레이딩뷰 1등 지표", YT + "UWpIZ49PoRY")]
+    rules = ["쉬운 말로: 흐름 돌파(BOS) · 추세 전환(CHoCH) · 매물대(오더블록) · 가격의 갭(FVG)",
+             "① 추세 전환: 내려가던 가격이 바로 앞 고점을 '종가로' 넘음",
+             "② 큰돈의 흔적: 그 전환 캔들 거래량이 앞 20개 평균의 1.5배 이상",
+             "③ 매물대: 전환 직전 가장 낮은 곳에서 주문이 몰린 캔들 = 상자. 가격이 상자로 되돌아와 상자 안에서 양봉으로 마감하면 매수",
+             "손절: 상자 바닥과 신호 캔들 저가 중 더 낮은 곳, 익절: 손절폭의 2배 (추세가 막 뒤집힌 강한 자리는 3배)",
+             "들어갈 때 손절·익절을 한 번에 걸고, 그다음엔 아무 판단도 하지 않음 — 신호가 드문 게 정상",
+             "같은 '오더블록' 개념이라 쉽알남·슈퍼트레이더 오더블록 카드와 병합 (그쪽은 장악형 기준, 이쪽은 추세 전환+거래량 기준)"]
+
+    def entry(self, B, i):
+        if i < 60 or not B["vol20"][i]:
+            return None
+        bars, c = B["bars"], B["c"]
+        t = bars[i]
+        if t["c"] <= t["o"]:
+            return None
+        pv = pivots(B, i, k=3, lookback=80)
+        for k in range(i - 2, i - 30, -1):
+            if not B["vol20"][k - 1] or B["v"][k] < 1.5 * B["vol20"][k - 1]:
+                continue
+            hs = [p for p in pv if p[2] == "H" and p[0] < k - 1]
+            if len(hs) < 2 or not (hs[-1][1] < hs[-2][1]):  # 직전까지 고점이 낮아지던 하락 흐름
+                continue
+            ph_i, ph = hs[-1][0], hs[-1][1]
+            if not (c[k] > ph and c[k - 1] <= ph):
+                continue
+            m = min(range(ph_i, k + 1), key=lambda x: bars[x]["l"])
+            bot, top = bars[m]["l"], max(bars[m]["o"], bars[m]["c"])
+            mid = bars[k + 1:i]
+            if not mid or min(b["c"] for b in mid) < bot or min(b["l"] for b in mid) <= top:
+                return None  # 이미 한 번 되돌아왔거나 상자가 깨짐 → 첫 되돌림만
+            if t["l"] <= top and t["c"] >= bot:
+                stop = min(bot, t["l"]) * 0.995
+                strong = (bars[k]["c"] - bars[k]["o"]) >= 1.5 * (B["atr20"][k] or 1e9)
+                rr = 3 if strong else 2
+                return {"stop": stop, "target": c[i] + rr * (c[i] - stop),
+                        "note": f"추세 전환(거래량 {B['v'][k] / B['vol20'][k - 1]:.1f}배) 뒤 매물대 {bot:,.2f}~{top:,.2f} 첫 되돌림 양봉, 손익비 1:{rr}"}
+            return None
+        return None
+
+    def update(self, B, j, tr):
+        return _stop_target_exit(B, j, tr)
+
+
 ALL = [Turtle20(), Turtle55(), MACross(), Qullamaggie(), PatrickBox(), ICTSweep(), KangPullback(),
        MA20Turn(), Kojiro(), Livermore(), ONeilBase(), BollingerW(), BollingerSqueeze(), Emmanuel(), KimNewHigh(), CloseBet(),
-       LarryVB(), OrderBlock(), CandleSetup(), LeeTrend(), VolumeMFI()]
+       LarryVB(), OrderBlock(), SMCZone(), CandleSetup(), LeeTrend(), VolumeMFI()]
 BY_KEY = {s.key: s for s in ALL}
 
 # 대시보드 '전략 설명' 탭에 함께 보여줄 공통 원칙
