@@ -218,6 +218,7 @@ def main():
     acct_assumed = not (pf.get("account") or {}).get("krw")
     if acct_assumed:  # 계좌 금액을 안 적었으면 5천만원(약 $35,000)으로 가정해 수량 계산
         pf["account"] = {**(pf.get("account") or {}), "krw": 50_000_000, "usd": (pf.get("account") or {}).get("usd") or 35_000}
+    pf.setdefault("max_position_amt", {"krw": 5_000_000, "usd": 3_500})  # 종목당 최대 500만원
     st = pf.get("settings", {})
     bt_days = int(st.get("backtest_days", 750))
     count = bt_days + 260
@@ -406,7 +407,7 @@ def main():
                     "US_ind": sector_table(stocks, indices, "industry", "US")},
         "discover": {**{c: {"label": universe.CATS[c], "items": v} for c, v in disc.items()},
                      **{"idx_" + g: {"label": g + (" (시총 상위 근사)" if g in ("코스피200", "코스닥150") else ""), "items": v}
-                        for g, v in idx_groups.items()}}, "bt_summary": summary, "acct_assumed": acct_assumed, "catalog": strategy_catalog(), "errors": errors,
+                        for g, v in idx_groups.items()}}, "bt_summary": summary, "acct_assumed": acct_assumed, "max_position_amt": pf.get("max_position_amt"), "catalog": strategy_catalog(), "errors": errors,
     }
     raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
     enc = encrypt(gzip.compress(raw), pw)

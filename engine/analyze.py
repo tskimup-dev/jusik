@@ -58,6 +58,9 @@ def size(entry, stop, g, pf, mkt):
     risk = acct * pct / 100
     qty = int(risk // (entry - stop))
     cap = int(acct * pf.get("max_position_pct", 30) / 100 // entry)
+    amt = (pf.get("max_position_amt") or {}).get("krw" if mkt == "KR" else "usd")
+    if amt:  # 종목당 최대 금액 (기본 500만원 / $3,500)
+        cap = min(cap, int(amt // entry))
     qty = min(qty, cap)
     return qty, round((entry - stop) * qty, 2)
 
