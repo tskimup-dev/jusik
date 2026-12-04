@@ -62,6 +62,8 @@ def size(entry, stop, g, pf, mkt):
     if amt:  # 종목당 최대 금액 (기본 500만원 / $3,500)
         cap = min(cap, int(amt // entry))
     qty = min(qty, cap)
+    if qty == 0 and amt and entry > amt:  # 한 주가 한도보다 비싸도 신호는 보여주고 1주 기준으로 안내
+        return -1, round(entry - stop, 2)
     return qty, round((entry - stop) * qty, 2)
 
 
