@@ -274,6 +274,7 @@ def main():
             if len(bars) < 30:
                 raise ValueError(f"상장 기간이 짧아 분석 불가 ({len(bars)}일)")
             B = prepare(bars)
+            B["mkt"] = mkt
             flow = None
             tg = tags.get(it["code"], [])
             res = analyze(it, B, pf, None, mkt_ok.get(mkt, True), tg) if light else None

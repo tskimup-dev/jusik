@@ -35,6 +35,31 @@ def adr_pct(bars, n=20):
     return sma(r, n)
 
 
+def ema(x, n):
+    out, k, e = [None] * len(x), 2 / (n + 1), None
+    for i, v in enumerate(x):
+        e = v if e is None else e + k * (v - e)
+        if i >= n - 1:
+            out[i] = e
+    return out
+
+
+def mfi(bars, n=14):
+    """머니플로우 인덱스: 거래량을 반영한 RSI"""
+    tp = [(b["h"] + b["l"] + b["c"]) / 3 for b in bars]
+    out = [None] * len(bars)
+    for i in range(n, len(bars)):
+        pos = neg = 0.0
+        for k in range(i - n + 1, i + 1):
+            f = tp[k] * bars[k]["v"]
+            if tp[k] > tp[k - 1]:
+                pos += f
+            elif tp[k] < tp[k - 1]:
+                neg += f
+        out[i] = 100.0 if neg == 0 else 100 - 100 / (1 + pos / neg)
+    return out
+
+
 def stdev(x, n):
     out = [None] * len(x)
     for i in range(n - 1, len(x)):
@@ -58,7 +83,8 @@ def prepare(bars):
         "bars": bars, "c": c, "h": h, "l": l, "v": v,
         "bbu": bbu, "bbl": bbl, "bw": bw, "sma40": sma(c, 40), "vol50": sma(v, 50),
         "sma5": sma(c, 5), "sma10": sma(c, 10), "sma20": sma(c, 20), "sma50": sma(c, 50),
-        "sma60": sma(c, 60), "sma200": sma(c, 200),
+        "sma60": sma(c, 60), "sma120": sma(c, 120), "sma200": sma(c, 200), "ema20": ema(c, 20),
+        "mfi": mfi(bars), "vo": [None if a is None or b in (None, 0) else (a - b) / b * 100 for a, b in zip(ema(v, 5), ema(v, 10))],
         "atr20": atr(bars, 20), "adr20": adr_pct(bars, 20), "vol20": sma(v, 20),
         "hh20": prior_max(h, 20), "hh55": prior_max(h, 55),
         "ll10": prior_min(l, 10), "ll20": prior_min(l, 20),

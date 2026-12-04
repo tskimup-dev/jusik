@@ -11,6 +11,12 @@ def run(B, strat, cost_pct=0.25, start=210):
             i += 1
             continue
         entry = B["c"][i] if strat.entry_close else bars[i + 1]["o"]
+        if sig.get("buy_k"):  # 변동성 돌파: 다음 날 시가 + K를 뚫어야 체결
+            entry = bars[i + 1]["o"] + sig["buy_k"]
+            if bars[i + 1]["h"] < entry:
+                i += 1
+                continue
+            sig = {**sig, "stop": entry - sig["buy_k"]}
         if entry <= sig["stop"]:
             i += 1
             continue

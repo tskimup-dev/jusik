@@ -7,6 +7,8 @@ STRAT_EXITS = {
     "turtle20": ["atr2", "ll10"], "turtle55": ["atr2", "ll20", "atr4"], "macross": ["atr2", "dead"],
     "qulla": ["sma10", "be"], "patrick": ["mystop", "mytarget", "be", "boxbrk", "fakeout"],
     "ict": ["mystop", "mytarget", "be", "sweephi"], "kang": ["sma5", "sma20", "spike"],
+    "jhlee": ["sma20", "dd10"], "ob": ["be", "ll10"], "volmfi": ["mfidiv", "vclimax", "voldiv"], "candle": ["be"],
+    "livermore": ["voldiv", "vclimax"],
 }
 
 
@@ -108,6 +110,37 @@ def holding_check(B, h, mkt):
         lv = max(highs[-3:], key=lambda p: p[1])[1]
         add("sweephi", "스윙 고점 스윕 후 되밀림", B["h"][i] > lv and c[i] < lv, lv, "", "ICT")
 
+    # 고점 대비 10% 하락 (이종호)
+    hi20 = max(B["h"][max(0, i - 19):i + 1])
+    add("dd10", "최근 고점 대비 −10% (주도주라도 손절)", c[i] <= hi20 * 0.90, hi20 * 0.90, "", "이종호")
+    # 거래량 경고 (슈퍼트레이더 거래량 · 리버모어 병합)
+    if i >= 30 and B["vol20"][i]:
+        def upper_wick(b):
+            rng = b["h"] - b["l"]
+            return rng > 0 and (b["h"] - max(b["o"], b["c"])) >= 0.5 * rng
+        hi60 = max(B["h"][i - 59:i + 1])
+        t1, t0 = bars[i - 1], bars[i]
+        add("vclimax", "고점권 긴 윗꼬리 2연속 + 거래량 증가 (설거지)",
+            upper_wick(t1) and upper_wick(t0) and t0["v"] > t1["v"] > B["vol20"][i] and t0["h"] >= hi60 * 0.95,
+            None, "", "슈퍼트레이더 거래량")
+        hp = [p for p in pivots(B, i + 1, k=3, lookback=60) if p[2] == "H"][-2:]
+        if len(hp) == 2:
+            (a, pa, _), (b2, pb, _) = hp
+            va, vb = max(B["v"][a - 1:a + 2]), max(B["v"][b2 - 1:b2 + 2])
+            add("voldiv", "신고점인데 거래량 고점은 낮아짐 (거래량 다이버전스)", pb > pa and vb < va * 0.7 and c[i] >= pb * 0.93,
+                pb, "", "리버모어 · 슈퍼트레이더")
+            mf = B["mfi"]
+            if mf[a] is not None and mf[b2] is not None:
+                add("mfidiv", "가격 고점↑ · MFI 고점↓ (MFI 하락 다이버전스)", pb > pa and mf[b2] < mf[a] - 3 and mf[a] >= 70 and c[i] >= pb * 0.93,
+                    None, f"MFI {mf[a]:.0f}→{mf[b2]:.0f}", "슈퍼트레이더 거래량")
+        # 하락 오더블록: 양봉 몸통을 감싼 음봉 → 그 양봉 몸통이 저항 구간
+        for k in range(i - 1, i - 15, -1):
+            p0, q0 = bars[k - 1], bars[k]
+            if p0["c"] > p0["o"] and q0["c"] < q0["o"] and q0["o"] >= p0["c"] and q0["c"] <= p0["o"]:
+                add("obdown", "하락 오더블록 구간 되돌림 (매도 구간)", p0["o"] <= B["h"][i] and c[i] <= p0["c"] and c[i] < c[k - 1],
+                    p0["o"], f"{p0['o']:,.2f}~{p0['c']:,.2f}", "쉽알남")
+                break
+
     mine = STRAT_EXITS.get(h.get("strategy"), [])
     for it in items:
         it["mine"] = it["key"] in mine or it["key"] in ("mystop", "mytarget")
@@ -135,16 +168,17 @@ def analyze(item, B, pf, flow, mkt_ok, tags=()):
             div = f"20일 {chg20:+.1f}% 상승 중 외인+기관 순매도 → 분배 가능성"
     raw = [(s, s.entry(B, i)) for s in ALL]
     raw = [(s, x) for s, x in raw if x]
+    n_fam = len({s.fam() for s, _ in raw})
     sigs = []
     for s, x in raw:
-        g, reasons = grade(s, x, B, i, len(raw), flow_cum, mkt_ok, vp)
+        g, reasons = grade(s, x, B, i, n_fam, flow_cum, mkt_ok, vp)
         entry = c[i]
         qty, risk_amt = size(entry, x["stop"], g, pf, mkt)
         rr = round((x["target"] - entry) / (entry - x["stop"]), 1) if x["target"] else None
         sg = {"key": s.key, "short": s.short, "name": s.name, "note": x["note"], "grade": g, "reasons": reasons,
               "entry": _r(entry, mkt), "stop": _r(x["stop"], mkt), "target": _r(x["target"], mkt), "rr": rr,
               "stop_pct": round((entry - x["stop"]) / entry * 100, 2), "qty": qty, "risk_amt": risk_amt,
-              "chase": x.get("chase")}
+              "chase": x.get("chase"), "fam": s.fam(), "buy_k": _r(x.get("buy_k"), mkt), "half": x.get("half", False)}
         sg["plan"] = order_plan(sg, s.key, mkt, None)
         sigs.append(sg)
     sigs.sort(key=lambda s: s["grade"])
@@ -167,12 +201,12 @@ def analyze(item, B, pf, flow, mkt_ok, tags=()):
     }
     # 모든 종목을 보유했다고 가정한 매도 점검 (평단 없이 판단 가능한 규칙만)
     v = holding_check(B, {}, mkt)
-    w = {"sma5": 0.5, "sma10": 0.5}
+    w = {"sma5": 0.5, "sma10": 0.5, "dd10": 0.5, "obdown": 0.5}
     score = sum(w.get(it["key"], 1) for it in v["items"] if it["hit"])
     out["virt"] = {"items": v["items"], "score": score,
                    "level": "강한 매도" if score >= 3.5 else "매도 주의" if score >= 2 else ""}
     grades = [g["grade"] for g in sigs]
-    out["buy_level"] = ("강한 매수" if "A" in grades or (grades.count("B") + grades.count("A") >= 1 and len(sigs) >= 2)
+    out["buy_level"] = ("강한 매수" if "A" in grades or (grades.count("B") + grades.count("A") >= 1 and n_fam >= 2)
                         else "매수 신호" if sigs else "")
     out["style"] = style(item, B, tags)
     r = lambda k: round((c[i] / c[i - k] - 1) * 100, 2) if i >= k else None  # noqa: E731
@@ -245,13 +279,22 @@ def order_plan(sig, strat_key, mkt, cb):
     _f = (lambda x: f"{x:,.0f}원") if mkt == "KR" else (lambda x: f"${x:,.2f}")  # noqa: E731
     cap = sig.get("chase") or e * 1.03
     lines = []
+    if strat_key == "larry":
+        k = sig["buy_k"]
+        lines.append(f"매수: 내일 9시 시가를 확인하고 '시가 + {_f(k)}' 가격에 자동감시 매수(이상이면 매수) 설정 — 오늘 종가 기준이면 약 {_f(e + k)}")
+        lines.append("매도: 체결되면 다음 거래일 '시초가(장전 시간외·시장가) 매도' 예약")
+        lines.append(f"손절: 체결가 − {_f(k)} 자동감시 매도 (래리 윌리엄스는 하룻밤만 보유)")
+        lines.append("유효기간: 내일 하루. 돌파가 안 나오면 주문 취소")
+        return lines
     if strat_key == "closebet":
         lines.append("매수: 오늘 저녁 대체거래소(NXT) 애프터마켓 18~20시, 또는 내일 시가가 기준가 +2% 이내일 때만" if mkt == "KR"
                      else "매수: 다음 거래일 시가 근처, 기준가 +2% 이내일 때만")
         lines.append(f"익절: 다음 날 {_f(tg)} 지정가 매도 예약 (나머지는 그날 종가 정리)")
     else:
         lines.append(f"매수: 다음 거래일 지정가 {_f(cap)} 이하에서만 (그 위로 갭상승하면 추격 금지)")
-        if tg:
+        if tg and sig.get("half"):
+            lines.append(f"익절: {_f(tg)}에 절반 지정가 매도 → 체결되면 나머지 손절을 매수가(본전)로 올리기")
+        elif tg:
             lines.append(f"익절: 목표가 {_f(tg)} 지정가 매도 예약")
         else:
             lines.append("익절: 목표가 없음 → 매일 저녁 이 사이트의 청산 규칙(신저가·이평 이탈) 확인 후 감시주문 수정")
@@ -263,5 +306,5 @@ def order_plan(sig, strat_key, mkt, cb):
 def strategy_catalog():
     from strategies import PRINCIPLES
     return {"strategies": [{"key": s.key, "short": s.short, "name": s.name, "rules": s.rules,
-                            "videos": s.videos, "trend": s.trend} for s in ALL],
+                            "videos": s.videos, "trend": s.trend, "fam": s.fam()} for s in ALL],
             "principles": PRINCIPLES, "exits": STRAT_EXITS, "by_key": list(BY_KEY)}

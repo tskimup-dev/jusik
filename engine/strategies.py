@@ -32,6 +32,10 @@ class Strategy:
     videos = []
     rules = []
     trend = True  # 추세 순방향 전략인지 (역추세면 파비오 규칙상 C급)
+    family = ""  # 같은 매매법 묶음 (규칙 탭에서 한 카드로 합치고, 동시 신호 개수에서 한 번만 셈)
+
+    def fam(self):
+        return self.family or self.key
 
     def entry(self, B, i):
         raise NotImplementedError
@@ -41,7 +45,7 @@ class Strategy:
 
 
 class Turtle20(Strategy):
-    key, short = "turtle20", "터틀 20일"
+    key, short, family = "turtle20", "터틀 20일", "turtle"
     name = "터틀 시스템1: 20일 신고가 돌파"
     videos = [("슈퍼트레이더", YT + "sTSvaQ9336M"), ("부자회사원 · 터틀의 방식", YT + "40hNEL9Cc7Y"),
               ("차트해커 앤드류", YT + "9nkJquB32h4"), ("손절봇 · 리처드 데니스", YT + "Wj2Qw39Sjuw")]
@@ -69,7 +73,7 @@ class Turtle20(Strategy):
 
 
 class Turtle55(Strategy):
-    key, short = "turtle55", "터틀 55일"
+    key, short, family = "turtle55", "터틀 55일", "turtle"
     name = "터틀 시스템2: 55일 신고가 돌파 + 4ATR 추적청산"
     videos = [("부자회사원 · 투자 말고 트레이딩", YT + "Zi6rGO2qyjs")]
     rules = ["종가가 직전 55일 최고가를 돌파하면 매수", "손절 = 매수가 − 2×ATR",
@@ -248,13 +252,14 @@ class ICTSweep(Strategy):
 class KangPullback(Strategy):
     key, short = "kang", "강창권 눌림 종가"
     name = "강창권 장대양봉 후 조정 종가매매"
-    videos = [("부자회사원 · 강창권 실전 주식투자기법", YT + "SN89jW86s-g")]
+    videos = [("부자회사원 · 강창권 실전 주식투자기법", YT + "SN89jW86s-g"), ("슈퍼트레이더 · 거래량 보는 법", YT + "Ab9vMgC--H8")]
     rules = ["기준: 거래량 터진 장대양봉(몸통 7% 이상, 거래량 20일 평균의 2배 이상)",
              "① 2~3일 조정: 장대양봉 뒤 짧은 캔들 2~3개가 장대양봉 종가 −5% 안, 5일선 위, 거래량 감소 → 종가 매수 / 5일선 이탈 시 매도",
              "② 4음1양: 장대양봉 뒤 음봉 4개, 5번째 양봉이 20일선 근처에서 지지 + 거래량 감소 → 종가 매수",
              "③ 2주 조정: 장대양봉 뒤 8~12봉 거래량 줄며 조정, 거래량 늘며 5일선 위 양봉 → 매수 / 20일선 이탈까지 보유",
              "단기 고점: 장대양봉 2개로 이틀 50% 이상 오르면 고점 매도", "추격 매수 금지 · 20일선 이탈은 손절 원칙",
-             "신고가 종목은 종가가 5일선 위면 보유, 대장주 위주"]
+             "신고가 종목은 종가가 5일선 위면 보유, 대장주 위주",
+             "(슈퍼트레이더 거래량 · 같은 규칙이라 병합) 대량 거래 장대양봉 뒤 몸통 중심선을 지키며 거래량이 마르는 횡보 = 최고의 매수 자리, 전고점 돌파 때 2차 상승"]
 
     BIG = 0.07
 
@@ -448,6 +453,7 @@ class ONeilBase(Strategy):
 
 class BollingerW(Strategy):
     key, short = "bbw", "볼린저 쌍바닥"
+    family = "bollinger"
     name = "존 볼린저 W 쌍바닥"
     videos = [("주식이 알고싶다 · 존 볼린저", YT + "PSItEYeP-eA"), ("슈퍼트레이더 · 볼린저밴드", YT + "kLEDyQlkMZQ")]
     rules = ["볼린저밴드 20일·2표준편차", "첫 저점은 하단밴드 밖, 두 번째 저점은 밴드 안(가격은 더 낮아도 됨), 두 번째 저점 거래량이 더 적을 것",
@@ -479,6 +485,7 @@ class BollingerW(Strategy):
 
 class BollingerSqueeze(Strategy):
     key, short = "bbsq", "볼린저 스퀴즈"
+    family = "bollinger"
     name = "볼린저밴드 수축 후 돌파"
     videos = [("슈퍼트레이더 · 볼린저밴드", YT + "kLEDyQlkMZQ")]
     rules = ["밴드 폭이 최근 120일 중 가장 좁은 수준(하위 10%)까지 수축", "수축 뒤 종가가 상단밴드를 거래량과 함께 돌파 + 중심선 상승",
@@ -537,10 +544,11 @@ class Emmanuel(Strategy):
 class KimNewHigh(Strategy):
     key, short = "kimyj", "신고가 상승음봉"
     name = "김영준 신고가 상승음봉 · 박스 돌파 후 역망치"
-    videos = [("부자회사원 · 실전투자의 비밀", YT + "GPEHVfqwiTQ")]
+    videos = [("부자회사원 · 실전투자의 비밀", YT + "GPEHVfqwiTQ"), ("부자회사원 · 이종호 대형주 추세추종", YT + "PkIDWRnexHk")]
     rules = ["① 큰 거래대금(국내 150억↑)과 함께 +10% 이상 장대양봉으로 20일 신고가", "그 뒤 5일선 위에서 거래량 줄어든 짧은 음봉 = 매수 (양봉 추격 금지)",
              "기관(특히 금융투자·사모·투신) 순매수가 함께면 확률↑", "매도: 종가가 5일선 이탈",
-             "② 박스 상단을 큰 거래량 윗꼬리 양봉(역망치)으로 한 번 찌르고, 다음 봉 거래량 감소, 5일선 위 버팀 → 매수"]
+             "② 박스 상단을 큰 거래량 윗꼬리 양봉(역망치)으로 한 번 찌르고, 다음 봉 거래량 감소, 5일선 위 버팀 → 매수",
+             "(이종호 · 같은 규칙이라 병합) 1조 넘는 거래대금이 터진 신고가 뒤 거래량이 마르는 음봉에서 매수"]
 
     def entry(self, B, i):
         if i < 30 or None in (B["sma5"][i], B["vol20"][i]):
@@ -613,36 +621,290 @@ class CloseBet(Strategy):
         return None
 
 
+# ═════════════ 3차 학습 영상 (2026-12-04) ═════════════
+class LarryVB(Strategy):
+    key, short = "larry", "변동성 돌파"
+    name = "래리 윌리엄스 변동성 돌파 (전일 변동폭 × 0.5)"
+    videos = [("돈이 만든 세계 · 래리 윌리엄스", YT + "x5fBdDht5xU"),
+              ("슈퍼트레이더 · 시가 90분 단타 (분봉판, 같은 발상)", YT + "qNcBzk4zzdU")]
+    rules = ["K = 전날(오늘) 고가 − 저가의 절반", "다음 날 시가 + K 를 뚫는 순간 매수 (강한 매수세가 붙었다는 뜻)",
+             "다음 날 아침 시초가에 전량 매도 — 질질 끌지 않음", "이 사이트 추가 조건: 5·10·20·60일선 위 + 20일선 상승, 종가가 당일 범위 위쪽, 최근 20일 '노이즈'(꼬리 비율) 0.55 이하, K가 주가의 1~5%",
+             "직장인: 아침 9시 시가 확인 후 '자동감시 매수(시가+K 이상)' 걸고, 체결되면 다음 날 '시초가 매도' 예약",
+             "슈퍼트레이더 시가 90분(첫 15분봉 고·저점) 매매는 분봉이 필요해 이 사이트로는 못 함 — 같은 '시가 직후 힘의 방향' 발상이라 이 카드로 병합"]
+
+    def entry(self, B, i):
+        b, s20 = B["bars"][i], B["sma20"]
+        if i < 30 or None in (s20[i], s20[i - 5], B["sma60"][i]):
+            return None
+        k = 0.5 * (b["h"] - b["l"])
+        if not (0.01 <= k / b["c"] <= 0.05) or b["c"] <= s20[i] or s20[i] <= s20[i - 5] or b["c"] < B["sma60"][i]:
+            return None
+        if b["c"] < B["sma5"][i] or b["c"] < B["sma10"][i] or b["c"] < b["l"] + 0.6 * (b["h"] - b["l"]):
+            return None
+        bars = B["bars"]
+        noise = sum(1 - abs(x["c"] - x["o"]) / (x["h"] - x["l"]) for x in bars[i - 19:i + 1] if x["h"] > x["l"]) / 20
+        if noise > 0.55:  # 꼬리만 긴 지저분한 종목은 돌파가 잘 실패함
+            return None
+        return {"stop": b["c"] - k, "target": None, "buy_k": k,
+                "note": f"내일 시가 + {k:,.2f} 돌파 시 매수, 모레 시초가 매도"}
+
+    def update(self, B, j, tr):
+        if j > tr["in_idx"]:
+            return (B["bars"][j]["o"], "다음 날 시초가 청산")
+        return None
+
+
+class OrderBlock(Strategy):
+    key, short = "ob", "오더블록 눌림"
+    name = "오더블록 눌림 매수 + 반익절·반본절 (쉽알남 · 슈퍼트레이더)"
+    videos = [("쉽알남 · 투자 초보자 필수 영상", YT + "-Tp2fhvVVGM"), ("슈퍼트레이더 · 캔들 차트 보는 법", YT + "DtXM8CcpZZ0")]
+    rules = ["오더블록: 앞 음봉의 몸통을 다음 양봉 몸통이 통째로 감싸면(상승장악형), 감싸진 음봉 몸통 구간이 지지 구간",
+             "가격이 나중에 그 구간으로 내려와 닿고 반등(양봉·아래꼬리)하면 매수", "손절: 오더블록을 만든 캔들들의 최저가가 깨지면",
+             "익절: 눌림 전 고점을 넘으면 절반 익절, 나머지는 손절을 매수가(본전)로 → 이후 어떤 일이 생겨도 수익으로 끝남",
+             "나머지 절반은 추세가 끝날 때까지(10일 신저가 이탈) 들고 감",
+             "슈퍼트레이더: 오더블록에서 핀바(긴 아래꼬리)가 다시 나오면 진입, 손절은 오더블록 아래, 익절은 손절폭의 2배 이상",
+             "하락 쪽(양봉을 감싼 음봉)은 매도 구간 — 이 사이트에서는 보유 종목 경고로만 씀"]
+
+    def entry(self, B, i):
+        if i < 60 or B["sma60"][i] is None:
+            return None
+        bars, c = B["bars"], B["c"]
+        t = bars[i]
+        for k in range(i - 3, i - 25, -1):
+            p, q = bars[k - 1], bars[k]
+            if not (p["c"] < p["o"] and q["c"] > q["o"] and q["c"] >= p["o"] and q["o"] <= p["c"]):
+                continue
+            if c[k] < B["sma60"][k]:
+                continue
+            ztop, zbot = p["o"], p["c"]
+            low = min(p["l"], q["l"])
+            mid = bars[k + 1:i]
+            if not mid or min(b["l"] for b in mid) <= low or min(b["l"] for b in mid) <= ztop:
+                continue  # 처음 되돌아온 경우만
+            peak = max(b["h"] for b in bars[k:i])
+            react = t["c"] > t["o"] or (min(t["o"], t["c"]) - t["l"]) >= 0.5 * (t["h"] - t["l"])
+            if t["l"] <= ztop and t["c"] >= zbot and react and peak > t["c"] * 1.02:
+                return {"stop": low * 0.995, "target": peak, "note": f"오더블록 {zbot:,.2f}~{ztop:,.2f} 첫 되돌림 반등, 전고점 {peak:,.2f}에서 반익절",
+                        "half": True}
+            return None
+        return None
+
+    def update(self, B, j, tr):
+        b = B["bars"][j]
+        if b["l"] <= tr["stop"]:
+            return (min(b["o"], tr["stop"]), "손절" if tr["stop"] < tr["entry"] else "반익절 후 본전 청산")
+        if tr.get("target") and b["h"] >= tr["target"]:
+            tr["parts"].append((0.5, max(b["o"], tr["target"])))
+            tr["target"], tr["stop"] = None, tr["entry"]
+            return None
+        ll = B["ll10"][j]
+        if tr["parts"] and ll is not None and B["c"][j] < ll:
+            return (B["c"][j], "10일 신저가 이탈(나머지 절반)")
+        return None
+
+
+def _two_r(B, i, x):
+    if x and x.get("target") == "2R":
+        x["target"] = B["c"][i] + 2 * (B["c"][i] - x["stop"]) if B["c"][i] > x["stop"] else None
+    return x
+
+
+class CandleSetup(Strategy):
+    key, short = "candle", "캔들 패턴"
+    name = "캔들 패턴 확인 매매 (인사이드바·상승삼법·적삼병·모닝스타·장악형 확인)"
+    videos = [("슈퍼트레이더 · 캔들 차트 보는 법", YT + "DtXM8CcpZZ0"), ("슈퍼트레이더 · 캔들 (타니샤 가르그)", YT + "VDRLkLB6AFw")]
+    rules = ["몸통 = 힘, 꼬리 = 반격의 흔적. 꼬리 없는 장대봉은 한쪽이 끝까지 밀어붙인 것",
+             "패턴은 아무 데서나 보지 않음: 지지·저항, 추세선, 피보나치 0.382~0.618이 겹치는 자리에서만 의미",
+             "인사이드바: 상승 추세(20일 지수이평 위)에서 큰 양봉 안에 작은 봉 → 큰 양봉 고점을 '더 큰 거래량'으로 돌파하면 매수, 손절은 큰 양봉 저점",
+             "상승삼법: 장대양봉 → 그 범위 안의 작은 봉 2~4개 → 첫 장대양봉 종가 위로 마감하는 장대양봉 → 매수, 손절 첫 장대양봉 저점",
+             "적삼병: 20일선 위에서 꼬리 짧은 양봉 3개가 직전 고점 돌파 + 거래량이 평균 이상 → 매수. 양봉이 점점 짧아지면 힘이 빠지는 것",
+             "모닝스타: 하락 끝 큰 음봉 → 작은 봉 → 첫 음봉 고점 위로 마감하는 큰 양봉 → 매수, 손절 가운데 봉 저점",
+             "상승장악형은 다음 날 양봉이 한 번 더 확인해 줄 때 진입 (가짜 신호 거르기)",
+             "모두 익절은 손절폭의 2배 이상. 이 사이트는 다른 전략 신호에 반전 캔들이 겹치면 등급 근거 1개로도 더함 (타니샤 가르그 캔들 원칙 병합)"]
+
+    def entry(self, B, i):
+        return _two_r(B, i, self._entry(B, i))
+
+    def _entry(self, B, i):
+        if i < 30 or None in (B["ema20"][i], B["vol20"][i - 1], B["sma20"][i]):
+            return None
+        bars, c, v = B["bars"], B["c"], B["v"]
+        t, p, q = bars[i], bars[i - 1], bars[i - 2]
+        body = lambda b: abs(b["c"] - b["o"])  # noqa: E731
+        bull = lambda b: b["c"] > b["o"]  # noqa: E731
+        up = c[i] > B["ema20"][i]
+        # 인사이드바 돌파 (마더바 = i-2, 인사이드 = i-1)
+        if up and bull(q) and p["h"] <= q["h"] and p["l"] >= q["l"] and t["c"] > q["h"] and v[i] > v[i - 2]:
+            return {"stop": q["l"], "target": "2R", "note": "인사이드바 → 마더바 고점 거래량 돌파"}
+        # 상승삼법 (장대양봉 k, 작은 봉 2~4개, 오늘 장대양봉)
+        for n in (2, 3, 4):
+            k = i - n - 1
+            if k < 1:
+                break
+            big = bars[k]
+            if up and bull(big) and bull(t) and body(big) >= 1.5 * (B["atr20"][k] or 1e9) * 0.6 \
+                    and all(b["h"] <= big["h"] and b["l"] >= big["l"] for b in bars[k + 1:i]) \
+                    and t["c"] > big["c"] and body(t) >= 0.7 * body(big):
+                return {"stop": big["l"], "target": "2R", "note": f"상승삼법 (작은 봉 {n}개 뒤 재돌파)"}
+        # 적삼병
+        if B["sma20"][i] and c[i] > B["sma20"][i] and all(bull(b) and (b["h"] - b["c"]) <= 0.3 * (b["h"] - b["l"] + 1e-9) for b in (q, p, t)) \
+                and q["c"] < p["c"] < t["c"] and B["hh20"][i] and t["c"] > B["hh20"][i] and v[i] >= B["vol20"][i - 1] \
+                and body(t) >= 0.6 * body(q):
+            return {"stop": min(q["l"], B["sma20"][i]), "target": "2R", "note": "적삼병 + 20일 고점 돌파 + 거래량"}
+        # 모닝스타
+        if not bull(q) and body(q) >= (B["atr20"][i] or 1e9) * 0.8 and body(p) <= 0.35 * body(q) and bull(t) \
+                and t["c"] > q["o"] and B["sma200"][i] and c[i] > B["sma200"][i]:
+            return {"stop": p["l"], "target": "2R", "note": "모닝스타 (세 번째 양봉이 첫 음봉 고점 위 마감)"}
+        # 상승장악형 + 확인 양봉
+        e0, e1 = bars[i - 2], bars[i - 1]
+        if (not bull(e0)) and bull(e1) and e1["c"] >= e0["o"] and e1["o"] <= e0["c"] and e1["l"] < e0["l"] \
+                and bull(t) and t["c"] > e1["c"] and min(B["l"][i - 20:i]) >= e1["l"] * 0.97 and B["sma200"][i] and c[i] > B["sma200"][i]:
+            return {"stop": min(e0["l"], e1["l"]) * 0.995, "target": "2R", "note": "20일 저점권 상승장악형 + 확인 양봉"}
+        return None
+
+    def update(self, B, j, tr):
+        r = _stop_target_exit(B, j, tr)
+        if r:
+            return r
+        _breakeven(B, j, tr)
+        if j - tr["in_idx"] >= 15 and B["c"][j] < B["ema20"][j]:
+            return (B["c"][j], "20일 지수이평 이탈")
+        return None
+
+
+class LeeTrend(Strategy):
+    key, short = "jhlee", "대형주 추세 눌림"
+    name = "이종호(전황) 대형주 추세추종 눌림 매수"
+    videos = [("부자회사원 · 이종호 대형주 추세추종 투자법칙", YT + "PkIDWRnexHk")]
+    rules = ["지수부터: 지수가 60·120일선 정배열이고 20일선 위일 때가 비중을 실을 구간",
+             "종목: 거래대금 큰 대형주·주도주 (변동성이 작아야 비중을 실을 수 있음), 지수보다 강하고(상대강도) 섹터가 단체로 오를 때 그중 거래대금 1등",
+             "재료는 '숫자가 찍힌' 뉴스여야 함 — 이 사이트로는 판단 못 하니 직접 확인",
+             "차트: 60일선·120일선 정배열 초입 또는 진행 중, 종가가 20일선 위 (20일선 아래면 회복할 때까지 관망)",
+             "돌파 매수는 포기, 고점에서 평소 변동폭(대형주 2~4%, 주도주 3~8%)만큼 눌린 자리에서 매수",
+             "손절: 20일선이 깨지거나, 고점 대비 10% 이상 빠지면. 대형주는 정확히 샀다면 2% 안팎",
+             "익절: 수익이 나면 그날은 들고 가서 다음 날 오전 슈팅에 매도 (보통 5~10%), 보유는 3거래일을 넘기지 않음",
+             "자금: 좋은 섹터가 나올 때 2~3종목에 집중, 수익의 50%는 인출, 비중은 금액이 아니라 계좌 비율로"]
+
+    def entry(self, B, i):
+        if i < 130 or None in (B["sma20"][i], B["sma60"][i], B["sma120"][i], B["sma120"][i - 10], B["adr20"][i]):
+            return None
+        c = B["c"]
+        if not (B["sma60"][i] > B["sma120"][i] and B["sma120"][i] >= B["sma120"][i - 10] and c[i] > B["sma20"][i]):
+            return None
+        if B["adr20"][i] > 4.5 or c[i] / c[i - 63] - 1 <= 0.05:
+            return None
+        val = c[i] * (B["vol20"][i] or 0)
+        if val < (3e10 if B.get("mkt", "KR") == "KR" else 3e8):
+            return None
+        hi = max(B["h"][i - 9:i + 1])
+        dd = c[i] / hi - 1
+        lo_band = -max(0.03, 1.2 * B["adr20"][i] / 100)
+        if not (-0.10 <= dd <= lo_band):
+            return None
+        stop = max(B["sma20"][i] * 0.99, hi * 0.90)
+        if stop >= c[i]:
+            return None
+        return {"stop": stop, "target": None, "note": f"10일 고점 대비 {dd * 100:.1f}% 눌림, 20일선 위 · 60>120 정배열"}
+
+    def update(self, B, j, tr):
+        r = _stop_target_exit(B, j, tr)
+        if r:
+            return r
+        b = B["bars"][j]
+        if j > tr["in_idx"] and b["h"] >= tr["entry"] * 1.05:
+            return (max(b["o"], tr["entry"] * 1.05), "다음 날 슈팅 +5% 매도")
+        if B["c"][j] < B["sma20"][j]:
+            return (B["c"][j], "20일선 이탈")
+        if j - tr["in_idx"] >= 3:
+            return (B["c"][j], "3거래일 보유 종료")
+        return None
+
+
+class VolumeMFI(Strategy):
+    key, short = "volmfi", "거래량 3박자"
+    name = "거래량 3박자: MFI 상승 다이버전스 + 200일선 위 + 볼륨 오실레이터 상승"
+    videos = [("슈퍼트레이더 · 거래량 보는 법", YT + "Ab9vMgC--H8")]
+    rules = ["오를 때 거래량이 늘고 눌릴 때 거래량이 줄면 건강한 추세, 눌림에서 거래량이 가장 마른 날이 매수 자리",
+             "저항선 돌파는 이전 거래량을 압도하는 거래량이 실려야 진짜 돌파",
+             "MFI(거래량 반영 RSI): 가격 저점은 낮아지는데 MFI 저점은 높아지면 상승 다이버전스",
+             "매수 = ① MFI 상승 다이버전스 ② 종가가 200일선 위 ③ 볼륨 오실레이터(거래량 5·10일 지수이평 차이) 상승 → 그 봉 종가에 매수",
+             "손절: 다이버전스 저점 아래, 익절: 손절폭의 2배",
+             "매도 경고(보유 점검표에 반영): 고점에서 긴 윗꼬리가 거래량 늘며 2번 이상, 신고가인데 거래량 고점은 낮아짐, MFI 하락 다이버전스"]
+    entry_close = True
+
+    def entry(self, B, i):
+        return _two_r(B, i, self._entry(B, i))
+
+    def _entry(self, B, i):
+        if i < 60 or None in (B["sma200"][i], B["mfi"][i], B["vo"][i], B["vo"][i - 1]):
+            return None
+        c, mf = B["c"], B["mfi"]
+        if c[i] <= B["sma200"][i] or B["vo"][i] <= B["vo"][i - 1] or B["bars"][i]["c"] <= B["bars"][i]["o"]:
+            return None
+        lows = [p for p in pivots(B, i, k=3, lookback=40) if p[2] == "L"]
+        if len(lows) < 2:
+            return None
+        (i1, p1, _), (i2, p2, _) = lows[-2], lows[-1]
+        if i - i2 > 8 or None in (mf[i1], mf[i2]):
+            return None
+        if p2 < p1 and mf[i2] > mf[i1] + 3 and mf[i2] < 45:
+            return {"stop": p2 * 0.99, "target": "2R", "note": f"MFI 상승 다이버전스 ({mf[i1]:.0f}→{mf[i2]:.0f}) + 거래량 증가"}
+        return None
+
+    def update(self, B, j, tr):
+        r = _stop_target_exit(B, j, tr)
+        if r:
+            return r
+        _breakeven(B, j, tr)
+        return None
+
+
 ALL = [Turtle20(), Turtle55(), MACross(), Qullamaggie(), PatrickBox(), ICTSweep(), KangPullback(),
-       MA20Turn(), Kojiro(), Livermore(), ONeilBase(), BollingerW(), BollingerSqueeze(), Emmanuel(), KimNewHigh(), CloseBet()]
+       MA20Turn(), Kojiro(), Livermore(), ONeilBase(), BollingerW(), BollingerSqueeze(), Emmanuel(), KimNewHigh(), CloseBet(),
+       LarryVB(), OrderBlock(), CandleSetup(), LeeTrend(), VolumeMFI()]
 BY_KEY = {s.key: s for s in ALL}
 
 # 대시보드 '전략 설명' 탭에 함께 보여줄 공통 원칙
 PRINCIPLES = [
-    {"title": "파비오 발렌티니: 근거 개수로 A/B/C 등급, 등급별 위험 비중",
-     "videos": [("제이 트레이더", YT + "BHYta_mQFuk"), ("청담동 차트킹", YT + "8ArYH9L6lMk")],
+    {"title": "파비오 발렌티니: 근거 개수로 A/B/C 등급, 반익절·본전 (쉽알남 반익반본 병합)",
+     "videos": [("제이 트레이더", YT + "BHYta_mQFuk"), ("청담동 차트킹", YT + "8ArYH9L6lMk"), ("쉽알남", YT + "-Tp2fhvVVGM")],
      "rules": ["근거가 많이 겹칠수록 A급 → 위험 비중 크게, 적으면 C급 → 작게", "추세 반대 방향(역추세) 매매는 무조건 C급",
-               "수익이 손절폭만큼(+1R) 나면 손절을 본전으로", "거래량이 가장 많이 쌓인 가격대(POC)를 지지·저항으로",
-               "가격과 매수세가 엇갈리면(괴리) 매집·분배 신호 — 이 사이트에서는 외국인+기관 순매수로 대신"]},
+               "수익이 손절폭만큼(+1R) 나거나 전고점을 넘으면 절반 익절 + 손절을 본전으로 → 분석이 틀려도 손실 없이 끝남",
+               "거래량이 가장 많이 쌓인 가격대(POC)를 지지·저항으로",
+               "가격과 매수세가 엇갈리면(괴리) 매집·분배 신호 — 이 사이트에서는 외국인+기관 순매수, MFI 다이버전스로 대신"]},
     {"title": "돈타쿠: 장세부터 판단",
      "videos": [("30대 우영이의 일기", YT + "ajn-33nYqlA")],
      "rules": ["지지선이 계속 깨지면 하락장, 저항이 계속 뚫리면 상승장", "장세 판단을 먼저 하고 그 방향으로 차트를 해석",
                "강한 상승 뒤 되돌림이 얕고 옆으로 기다가 다시 오르면 힘이 바뀐 것", "손절이 나면 내 판단(뷰) 자체를 다시 점검"]},
-    {"title": "직장인 추세추종: 시장 점검과 예약 주문 (오닐·미너비니)",
-     "videos": [("부자회사원 · 추세추종 매수매도 바이블", YT + "2F0FinMjh_Y"), ("부자회사원 · 신정재 종가베팅", YT + "2BjAgJIglAs")],
+    {"title": "시장 점검과 주도 섹터 (오닐·미너비니·신정재·이종호 병합)",
+     "videos": [("부자회사원 · 추세추종 매수매도 바이블", YT + "2F0FinMjh_Y"), ("부자회사원 · 신정재 종가베팅", YT + "2BjAgJIglAs"),
+                ("부자회사원 · 이종호 대형주 추세추종", YT + "PkIDWRnexHk")],
      "rules": ["지수 50일선 위 · 50일선 상승 · 200일선 상승: 3개면 매수, 2개면 소액, 1개 이하면 쉬기",
-               "종가배팅은 지수가 5일선 위로 올라선 반등 구간에서만", "모든 판단은 종가 기준, 퇴근 후 20분",
-               "돌파 가격보다 5% 이상 올라가 있으면 추격 금지", "아침엔 자동매도(손절)·자동매수(돌파) 예약, 퇴근 후 종가·거래량 확인"]},
-    {"title": "캔들 읽기 (타니샤 가르그)",
-     "videos": [("슈퍼트레이더 · 캔들 차트", YT + "VDRLkLB6AFw")],
-     "rules": ["몸통 크기 = 힘, 꼬리 = 반격의 흔적", "상승장악형·망치형은 지지선 근처에서 나올 때만 의미",
-               "이 사이트는 매수 신호에 반전 캔들이 겹치면 등급 근거 1개로 더함"]},
+               "이종호: 지수가 60·120일선 정배열 + 20일선 위면 비중을 실을 구간 (같은 '지수 먼저' 규칙)",
+               "종가배팅은 지수가 5일선 위로 올라선 반등 구간에서만",
+               "돈이 몰리는 업종의 1등주: 등락률 상위에 같은 섹터가 여럿 오르면(단체 상승) 그중 거래대금 1등 → '유망 섹터' 메뉴",
+               "모든 판단은 종가 기준, 퇴근 후 20분", "돌파 가격보다 5% 이상 올라가 있으면 추격 금지",
+               "아침엔 자동매도(손절)·자동매수(돌파) 예약, 퇴근 후 종가·거래량 확인"]},
     {"title": "단타 원칙 (직장인은 참고만)",
-     "videos": [("주식투자훈련소", YT + "8mq5Djb2OIg"), ("주식다마고치", YT + "td5nV9hYqaM")],
+     "videos": [("주식투자훈련소", YT + "8mq5Djb2OIg"), ("주식다마고치", YT + "td5nV9hYqaM"), ("슈퍼트레이더 · 시가 90분", YT + "qNcBzk4zzdU")],
      "rules": ["종목은 전날 미리 골라두기 (정배열·전고점 근처·거래량·재료)", "추격하지 말고 지지선 바로 위에서 사서 손절을 짧게",
-               "큰 움직임은 오전 9~10시", "1분봉·호가창 매매는 이 사이트로는 할 수 없음"]},
-    {"title": "공통 자금 관리",
-     "videos": [("슈퍼트레이더", YT + "sTSvaQ9336M"), ("손절봇", YT + "9mhbF8oM8Z8")],
+               "큰 움직임은 오전 9~10시 (시가 90분 · 첫 15분봉 고저점)", "1분봉·15분봉·호가창 매매는 이 사이트로는 할 수 없음 — 일봉판은 '변동성 돌파'"]},
+    {"title": "자금 관리 (공통 · 상승효과TV · 쉽알남 · 이종호 병합)",
+     "videos": [("슈퍼트레이더", YT + "sTSvaQ9336M"), ("손절봇", YT + "9mhbF8oM8Z8"), ("상승효과TV · 10가지 투자원칙", YT + "tcU5XihZAUk"),
+                ("쉽알남", YT + "-Tp2fhvVVGM"), ("부자회사원 · 이종호", YT + "PkIDWRnexHk")],
      "rules": ["한 번 매매 손실은 계좌의 2% 이하 (쿨라매기는 0.25~1%)", "승률 25~40%여도 손익비가 크면 이길 수 있음",
-               "손절선에 닿으면 고민하지 말고 나온다", "시장이 나쁠 때는 덜, 좋을 때 크게"]},
+               "손절선에 닿으면 고민하지 말고 나온다 — 퇴출되는 사람 90%는 손절 자리를 어긴 사람",
+               "물타기 금지: 떨어지는 종목에 돈을 더 넣지 않는다 (본전 생각 버리기, 산 가격이 아니라 근거로 판단)",
+               "현금도 종목: 항상 현금을 남겨 두고, 시장이 환호할수록 현금 비중을 늘린다 (종가배팅 현금 40%와 같은 원칙)",
+               "대출·신용으로 투자하지 않는다", "수익이 나면 일부(이종호 50%)는 인출 — 계좌 안의 돈은 아직 내 돈이 아님",
+               "비중은 금액이 아니라 계좌 비율로: 불어나면 늘고, 줄면 자동으로 줄게", "시장이 나쁠 때는 덜, 좋을 때 크게"]},
+    {"title": "원칙을 지키는 법 (상승효과TV · 머니벌크업 · 쉽알남)",
+     "videos": [("상승효과TV · 10가지 투자원칙", YT + "tcU5XihZAUk"), ("머니벌크업 · 규칙이 중요한 이유", YT + "XoekvY4tk10"),
+                ("쉽알남", YT + "-Tp2fhvVVGM")],
+     "rules": ["매매법을 계속 바꾸지 말고 익숙한 것 1~2개만: 누가 봐도 같은 진입 조건(이평선·볼린저 등)을 정한다",
+               "조건이 나오면 들어가고, 안 나오면 아무것도 하지 않는다", "매매일지는 간단하게: 종목·포지션·손익·진입 근거·차트",
+               "기록이 쌓이면 어떤 장세에서 이기고 지는지 보인다 → 이 사이트의 '백테스트' 메뉴가 그 기록 역할",
+               "살 때는 신중히(분할), 팔 때는 과감히: 산 이유가 사라지면 미련 없이", "공포에 사고 환희에 판다 — 감정 대신 미리 정한 기준으로",
+               "뉴스는 '왜 지금 나왔나'를 먼저 생각: 많이 떨어진 뒤 악재는 매수 기회, 오를 만큼 오른 뒤 호재는 매도 신호일 수 있음",
+               "초보는 우량주(코스피200, 시총 상위)부터, 단기 수익률보다 꾸준한 복리"]},
 ]

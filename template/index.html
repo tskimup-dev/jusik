@@ -87,6 +87,9 @@ svg.ch{display:block;width:100%;height:auto;touch-action:pan-y}
 #detail{position:fixed;inset:0;background:var(--bg);z-index:20;overflow:auto;display:none}
 #detail .in{max-width:900px;margin:0 auto;padding:16px 14px 60px}
 .close{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:8px;padding:6px 12px}
+.pick{display:inline-block;margin:3px 4px 0 0;padding:2px 8px;border-radius:99px;background:var(--soft);font-size:12px;cursor:pointer;white-space:nowrap}
+.pick.gA b{color:var(--up)}.pick.sl{background:color-mix(in srgb,var(--down) 14%,transparent)}.picks{margin-top:8px;line-height:1.9}
+table.mini{width:100%;margin-top:6px;font-size:13px}table.mini td:first-child{white-space:nowrap;width:1%}table.mini td{padding:5px 4px;border-top:1px solid var(--line);vertical-align:top;text-align:left}
 .strat{margin-bottom:12px}.strat ol{margin:8px 0 0;padding-left:20px}.strat li{margin:3px 0}
 .vids a{font-size:12px;margin-right:10px}
 .foot{margin-top:30px;font-size:12px;color:var(--sub)}
@@ -501,12 +504,42 @@ ${tb("all","전체")}<h2>진입 시 장세별 <span class="cnt">돈타쿠 규칙
 }
 
 /* ── 탭: 규칙 ── */
+const FAMT={turtle:"터틀 돌파 (20일·55일, 같은 매매법의 두 버전)",bollinger:"볼린저밴드 (쌍바닥·수축 돌파)"};
+const GR={A:0,B:1,C:2};
+const pick=(s,txt,cls)=>`<span class="pick ${cls||""}" data-c="${esc(s.code)}">${s.market==="KR"?"🇰🇷":"🇺🇸"} ${esc(s.name)}${txt?` <b>${txt}</b>`:""}</span>`;
+function btLine(keys){return keys.map(k=>{const b=(D.bt_summary[k]||{}).all||{};const n=strat(k).short;
+  return b.n?`<span class="tag">${esc(n)} 백테스트 ${b.n}회 · 승률 ${b.win}% · 평균 ${b.avgR>0?"+":""}${b.avgR}R</span>`:`<span class="tag">${esc(n)} 백테스트 거래 없음</span>`}).join("")}
 function renderRules(){
   const v=vs=>`<div class="vids">${vs.map(x=>`<a href="${esc(x[1])}" target="_blank" rel="noopener noreferrer">▶ ${esc(x[0])}</a>`).join("")}</div>`;
-  $("#rules").innerHTML=`<div class="note">각 전략은 영상 내용을 일봉 주식에 맞게 옮긴 것입니다. 영상 속 유료·비공개 지표와는 다를 수 있어요.</div>
-<h2>매매 전략</h2>${D.catalog.strategies.map(s=>`<div class="card strat"><b>${esc(s.name)}</b> <span class="tag">${s.trend?"추세 순방향":"역추세 성격 → 기본 C급"}</span>${v(s.videos)}<ol>${s.rules.map(r=>`<li>${esc(r)}</li>`).join("")}</ol></div>`).join("")}
-<h2>공통 원칙</h2>${D.catalog.principles.map(p=>`<div class="card strat"><b>${esc(p.title)}</b>${v(p.videos)}<ol>${p.rules.map(r=>`<li>${esc(r)}</li>`).join("")}</ol></div>`).join("")}
-<h2>등급과 수량</h2><div class="card strat"><ol><li>근거: 장세 상승 · 200일선 위 · 여러 전략 동시 신호 · POC 위 · 외국인+기관 순매수 · 시장 지수 양호</li><li>4개 이상 A급, 2~3개 B급, 그 이하 C급. 역추세·하락장·200일선 아래는 C급 고정</li><li>수량 = 계좌 × 등급별 위험%(A ${D.risk_pct.A??1}% / B ${D.risk_pct.B??.7}% / C ${D.risk_pct.C??.5}%, 최대 2%) ÷ (기준가 − 손절가), 한 종목 최대 계좌의 ${D.max_position_pct}%</li></ol></div>`;
+  const L=filt(D.stocks);
+  const fams=[];D.catalog.strategies.forEach(c=>{let f=fams.find(x=>x.fam===c.fam);if(!f){f={fam:c.fam,list:[]};fams.push(f)}f.list.push(c)});
+  // 매수: 전략(묶음) 기준으로 신호를 모은 종목
+  const famsOf=s=>[...new Set(s.signals.map(g=>g.fam||g.key))];
+  const best=s=>Math.min(...s.signals.map(g=>GR[g.grade]));
+  const buyTop=L.filter(s=>s.signals.length).sort((a,b)=>(famsOf(b).length-famsOf(a).length)||(best(a)-best(b))||((b.buy_level==="강한 매수")-(a.buy_level==="강한 매수"))).slice(0,15);
+  const sellTop=L.filter(s=>s.virt&&s.virt.level).sort((a,b)=>b.virt.score-a.virt.score).slice(0,15);
+  let h=`<div class="note">각 전략은 영상 내용을 일봉 주식에 맞게 옮긴 것입니다. 같은 내용을 말한 영상은 한 카드로 합쳤어요. 카드마다 <b>지금 그 규칙이 가리키는 종목</b>을 등급순으로 보여줘요 (누르면 상세). 규칙 충족일 뿐 수익 보장은 아니에요.</div>${filterBar("rf")}
+<h2>규칙이 가장 강하게 가리키는 종목</h2><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(420px,1fr))">
+<div class="card"><b>매수 쪽</b> <span class="muted">여러 매매법이 동시에 가리키는 순 → 등급순</span>${buyTop.length?`<table class="mini"><tbody>${buyTop.map(s=>`<tr data-c="${esc(s.code)}" style="cursor:pointer"><td>${ctry(s)}<b>${esc(s.name)}</b> ${s.buy_level==="강한 매수"?'<span class="lvl buy">강한 매수</span>':""}</td><td style="white-space:normal">${s.signals.map(g=>`<span class="g ${g.grade}" style="width:18px;height:18px;font-size:10px">${g.grade}</span> ${esc(g.short)}`).join(" · ")}</td></tr>`).join("")}</tbody></table>`:`<div class="empty">지금 매수 규칙이 충족된 종목이 없어요</div>`}</div>
+<div class="card"><b>매도 쪽</b> <span class="muted">모든 종목을 갖고 있다고 보고, 걸린 매도 규칙 점수순</span>${sellTop.length?`<table class="mini"><tbody>${sellTop.map(s=>`<tr data-c="${esc(s.code)}" style="cursor:pointer"><td>${ctry(s)}<b>${esc(s.name)}</b> <span class="lvl sell">${esc(s.virt.level)} ${s.virt.score}</span></td><td style="white-space:normal;font-size:12px">${s.virt.items.filter(i=>i.hit).map(i=>`<span class="tag">${esc(i.rule)}</span>`).join("")}</td></tr>`).join("")}</tbody></table>`:`<div class="empty">강한 매도 종목이 없어요</div>`}</div></div>
+<h2>매수 전략 <span class="cnt">${fams.length}개 매매법 · 전략 ${D.catalog.strategies.length}개</span></h2>`;
+  h+=fams.map(f=>{const keys=f.list.map(c=>c.key);
+    const hits=L.flatMap(s=>s.signals.filter(g=>keys.includes(g.key)).map(g=>({s,g}))).sort((a,b)=>(GR[a.g.grade]-GR[b.g.grade])||((b.s.buy_level==="강한 매수")-(a.s.buy_level==="강한 매수")));
+    const seen=new Set(),uniq=hits.filter(x=>!seen.has(x.s.code)&&seen.add(x.s.code));
+    const title=f.list.length>1?(FAMT[f.fam]||f.list.map(c=>c.short).join(" · ")):f.list[0].name;
+    const vids=[...new Map(f.list.flatMap(c=>c.videos).map(x=>[x[1],x])).values()];
+    return `<div class="card strat"><b>${esc(title)}</b> <span class="tag">${f.list[0].trend?"추세 순방향":"역추세 성격 → 기본 C급"}</span>${v(vids)}
+${f.list.map(c=>`${f.list.length>1?`<div style="margin-top:8px;font-weight:700">${esc(c.name)}</div>`:""}<ol>${c.rules.map(r=>`<li>${esc(r)}</li>`).join("")}</ol>`).join("")}
+<div style="margin-top:6px">${btLine(keys)}</div>
+<div class="picks"><span class="muted">지금 이 규칙이 가리키는 종목 ${uniq.length}개${uniq.length>12?" (상위 12)":""}:</span> ${uniq.length?uniq.slice(0,12).map(x=>pick(x.s,x.g.grade,"g"+x.g.grade)).join(""):'<span class="muted">없음</span>'}</div></div>`}).join("");
+  // 매도 규칙별
+  const rules={};L.forEach(s=>(s.virt?.items||[]).forEach(it=>{if(!it.hit)return;(rules[it.key]=rules[it.key]||{rule:it.rule,src:it.src,list:[]}).list.push(s)}));
+  const rk=Object.entries(rules).sort((a,b)=>b[1].list.length-a[1].list.length);
+  h+=`<h2>매도 규칙 <span class="cnt">모든 종목 보유 가정 · 강한 매도 종목부터</span></h2><div class="note">고점 대비 −10%(이종호), 거래량 경고(슈퍼트레이더·리버모어 병합), 하락 오더블록(쉽알남)이 새로 들어갔어요. 같은 뜻의 규칙은 하나로 합쳤어요 (예: 리버모어 '거래량 다이버전스' = 슈퍼트레이더 '신고가인데 거래량 감소').</div><div class="tw"><table><thead><tr><th style="text-align:left">매도 규칙</th><th>출처</th><th>걸린 종목</th><th style="text-align:left">강하게 가리키는 종목</th></tr></thead><tbody>${rk.map(([k,r])=>{const l=r.list.sort((a,b)=>b.virt.score-a.virt.score);
+    return `<tr><td style="text-align:left;white-space:normal"><b>${esc(r.rule)}</b></td><td>${esc(r.src)}</td><td class="num">${l.length}</td><td style="text-align:left;white-space:normal">${l.slice(0,8).map(s=>pick(s,s.virt.level?s.virt.level.replace(" ",""):"",s.virt.level==="강한 매도"?"sl":"")).join("")}${l.length>8?` <span class="muted">외 ${l.length-8}</span>`:""}</td></tr>`}).join("")}</tbody></table></div>`;
+  h+=`<h2>공통 원칙</h2>${D.catalog.principles.map(p=>`<div class="card strat"><b>${esc(p.title)}</b>${v(p.videos)}<ol>${p.rules.map(r=>`<li>${esc(r)}</li>`).join("")}</ol></div>`).join("")}
+<h2>등급과 수량</h2><div class="card strat"><ol><li>근거: 장세 상승 · 200일선 위 · 여러 매매법 동시 신호(같은 묶음은 1개로 셈) · POC 위 · 외국인+기관 순매수 · 시장 지수 양호 · 반전 캔들</li><li>4개 이상 A급, 2~3개 B급, 그 이하 C급. 역추세·하락장·200일선 아래는 C급 고정</li><li>수량 = 계좌 × 등급별 위험%(A ${D.risk_pct.A??1}% / B ${D.risk_pct.B??.7}% / C ${D.risk_pct.C??.5}%, 최대 2%) ÷ (기준가 − 손절가), 한 종목 최대 계좌의 ${D.max_position_pct}%</li></ol></div>`;
+  $("#rules").innerHTML=h;bindFilter("rf",renderRules);
 }
 
 /* ── 렌더 ── */
@@ -526,7 +559,7 @@ $("#nav").addEventListener("click",e=>{const t=e.target.dataset.t;if(!t)return;
   document.querySelectorAll("section").forEach(s=>s.classList.toggle("on",s.id===t));window.scrollTo(0,0)});
 document.addEventListener("click",e=>{const st=e.target.closest("[data-fav]");
   if(st){e.preventDefault();e.stopPropagation();fav.toggle(st.dataset.fav,st.dataset.n);
-    const inDetail=!!e.target.closest("#detail");renderToday();renderBuy();renderSell();renderSec();renderFav();renderStyle();renderDisc();renderAll();
+    const inDetail=!!e.target.closest("#detail");renderToday();renderBuy();renderSell();renderSec();renderRules();renderFav();renderStyle();renderDisc();renderAll();
     if(inDetail)detail(st.dataset.fav);return}
   const el=e.target.closest("[data-c]");if(el&&!e.target.closest("#detail")){e.preventDefault();detail(el.dataset.c)}});
 </script>
