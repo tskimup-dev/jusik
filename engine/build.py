@@ -60,11 +60,38 @@ def load_portfolio(demo):
     raise SystemExit("포트폴리오가 없습니다: PORTFOLIO_JSON 시크릿 또는 portfolio.json 을 만드세요.")
 
 
+def half_drop(B):
+    """김종봉 반토막 전략: 지수 최고 종가 대비 하락률과 분할 매수 단계"""
+    c, bars = B["c"], B["bars"]
+    i = len(c) - 1
+    pk = max(range(len(c)), key=lambda k: c[k])
+    peak = c[pk]
+    dd = c[i] / peak - 1
+    hi1y = max(c[max(0, i - 249):i + 1])
+    if dd <= -0.65:
+        st = "3차 매수 구간 (최고점 −65% 이하)"
+    elif dd <= -0.57:
+        st = "2차 매수 구간 (최고점 −57% 이하)"
+    elif dd <= -0.50:
+        st = "반토막 도달 → 장기 자금 1차 분할 매수"
+    elif dd <= -0.35:
+        st = "반토막 접근 → 장기 자금 준비, 반토막 가격에 1차 예약"
+    elif dd <= -0.20:
+        st = "약세장 → 현금 30% 이상 유지"
+    else:
+        st = "평상시 → 하락장 대비 현금 30% 유지, 몰빵 금지"
+    return {"peak": round(peak, 2), "peak_d": bars[pk]["d"], "dd": round(dd * 100, 1), "dd1y": round((c[i] / hi1y - 1) * 100, 1),
+            "half": round(peak * 0.5, 2), "lv2": round(peak * 0.43, 2), "lv3": round(peak * 0.35, 2), "stage": st,
+            "nh120": c[i] >= max(c[max(0, i - 119):i + 1]) * 0.97,
+            "pk_age": i - max(range(max(0, i - 249), i + 1), key=lambda k: c[k])}
+
+
 def market_overview(demo, count, errors):
     out, ok = [], {"KR": True, "US": True}
     for k, idx in enumerate(data.INDICES):
         try:
-            bars = data.demo_daily(900 + k, count, 2500) if demo else data.index_daily(idx, count)
+            long = max(count, 2000)  # 반토막 전략: 몇 년 치 최고점이 필요
+            bars = data.demo_daily(900 + k, long, 2500) if demo else data.index_daily(idx, long)
             B = prepare(bars)
             i = len(bars) - 1
             reg = regime(B, i)
@@ -83,9 +110,14 @@ def market_overview(demo, count, errors):
                         "above5": above5, "mk": mk,
                         "r5": round((B["c"][i] / B["c"][i - 5] - 1) * 100, 2), "r21": round((B["c"][i] / B["c"][i - 21] - 1) * 100, 2),
                         "r63": round((B["c"][i] / B["c"][i - 63] - 1) * 100, 2),
-                        "spark": [round(x, 2) for x in B["c"][-60:]]})
+                        "spark": [round(x, 2) for x in B["c"][-60:]], **half_drop(B)})
         except Exception as e:  # noqa: BLE001
             errors.append(f"지수 {idx['name']}: {e}")
+    # 김종봉: 코스피만 오르고 코스닥이 전고점을 못 넘으면 쏠림(버블) 경고
+    by = {x["name"]: x for x in out}
+    for a, b in (("코스피", "코스닥"), ("S&P 500", "나스닥")):
+        if a in by and b in by and by[a].get("nh120") and by[b].get("dd1y", 0) <= -10 and by[b].get("pk_age", 0) >= 40:
+            by[a]["warn"] = f"{a}는 고점권인데 {b}는 1년 고점보다 {by[b]['dd1y']}% 아래 → 소수 대형주 쏠림, 고점 경고 (김종봉)"
     return out, ok
 
 
