@@ -129,6 +129,7 @@ table.mini{width:100%;margin-top:6px;font-size:13px}table.mini td:first-child{wh
   <header>
     <div class="top"><h1>매매 대시보드</h1><span class="gen" id="gen"></span></div>
     <nav id="nav">
+      <button data-t="rules">전략 규칙</button>
       <button data-t="fav">즐겨찾기</button>
       <button data-t="today" class="on">오늘</button>
       <button data-t="buy">매수추천</button>
@@ -139,9 +140,7 @@ table.mini{width:100%;margin-top:6px;font-size:13px}table.mini td:first-child{wh
       <button data-t="k_jang">장투형</button>
       <button data-t="disc">발굴</button>
       <button data-t="all">전체 종목</button>
-      <button data-t="flow">시장·수급</button>
       <button data-t="bt">백테스트</button>
-      <button data-t="rules">전략 규칙</button>
     </nav>
   </header>
   <section id="today" class="on"></section>
@@ -154,7 +153,6 @@ table.mini{width:100%;margin-top:6px;font-size:13px}table.mini td:first-child{wh
   <section id="k_jang"></section>
   <section id="disc"></section>
   <section id="all"></section>
-  <section id="flow"></section>
   <section id="bt"></section>
   <section id="rules"></section>
   <div class="foot" id="foot"></div>
@@ -260,6 +258,7 @@ function renderToday(){
   h+=`<h2>매수 규칙 충족 <span class="cnt">${buys.length}개 · 관심·발굴 종목 전체 + 지수 종목은 강한 매수만 (나머지는 매수추천 탭)</span></h2>`;
   h+=buys.length?`<div class="grid">${buys.map(s=>{const g=s.signals[0];return `<div class="card click" data-c="${esc(s.code)}">${head(s)}${chart(s,{h:170,n:70,box:s.box,levels:[{y:g.stop,c:"var(--down)",t:"손절"},{y:g.target,c:"var(--up)",t:"목표"}]})}${s.signals.map(x=>sigBlock(s,x)).join("")}</div>`}).join("")}</div>`:`<div class="empty">오늘은 매수 규칙을 충족한 종목이 없어요. 규칙상 쉬는 날입니다.</div>`;
   h+=`<h2>신호 없음 <span class="cnt">관심·발굴 종목 ${quiet.length}개</span></h2><div class="note">${quiet.map(s=>`<a href="#" data-c="${esc(s.code)}">${esc(s.name)}</a>`).join(" · ")||"-"}</div>`;
+  h+=flowTables();
   $("#today").innerHTML=h;
 }
 function marketStrip(){
@@ -433,12 +432,12 @@ function closeDetail(){$("#detail").style.display="none";document.body.style.ove
 document.addEventListener("keydown",e=>{if(e.key==="Escape")closeDetail()});
 
 /* ── 탭: 시장·수급 ── */
-function renderFlow(){
-  let h=marketStrip();
+function flowTables(){
+  let h="";
   for(const[mk,v] of Object.entries(D.foreign||{})){
     const amt=a=>a==null?"":Math.abs(a)>=100?`${Math.round(a/100).toLocaleString()}억`:`${Math.round(a).toLocaleString()}백만`;
     h+=`<h2>외국인 ${esc(mk)} <span class="cnt">${mk==="내 점검 목록"?"점검 종목 기준 당일 순매수·순매도":"당일 순매수·순매도 상위"}</span></h2><div class="grid"><div class="tw"><table><thead><tr><th>순매수</th><th>금액</th></tr></thead><tbody>${v.buy.map((r,i)=>`<tr><td>${i+1}. ${esc(r[0])}</td><td class="num up">${amt(r[2])}</td></tr>`).join("")}</tbody></table></div><div class="tw"><table><thead><tr><th>순매도</th><th>금액</th></tr></thead><tbody>${v.sell.map((r,i)=>`<tr><td>${i+1}. ${esc(r[0])}</td><td class="num down">${amt(r[2])}</td></tr>`).join("")}</tbody></table></div></div>`}
-  $("#flow").innerHTML=h;
+  return h?`<details style="margin-top:18px"><summary><b>외국인 순매수·순매도</b> <span class="muted">(예전 '시장·수급' 메뉴 내용)</span></summary>${h}</details>`:"";
 }
 
 /* ── 시뮬레이터 ── */
@@ -547,7 +546,7 @@ function showTab(t){document.querySelectorAll("nav button").forEach(b=>b.classLi
   document.querySelectorAll("section").forEach(x=>x.classList.toggle("on",x.id===t))}
 function render(){
   $("#gen").textContent=`${D.generated} 갱신`;
-  renderToday();renderBuy();renderSell();renderFav();renderSec();renderStyle();renderDisc();renderAll();renderFlow();renderBT();renderRules();
+  renderToday();renderBuy();renderSell();renderFav();renderSec();renderStyle();renderDisc();renderAll();renderBT();renderRules();
   if(fav.list().length)showTab("fav");
   $("#foot").innerHTML=`${D.errors.length?`<details><summary>데이터 오류 ${D.errors.length}건</summary><ul>${D.errors.map(e=>`<li>${esc(e)}</li>`).join("")}</ul></details>`:""}
 <p>이 페이지는 정해 둔 규칙이 충족됐는지만 보여줍니다. 매수·매도 결정과 결과는 본인 책임이에요. 과거 성과는 미래 수익을 보장하지 않습니다.</p>
