@@ -92,6 +92,11 @@ svg.ch{display:block;width:100%;height:auto;touch-action:pan-y}
 table.mini{width:100%;margin-top:6px;font-size:13px}table.mini td:first-child{white-space:nowrap;width:1%}table.mini td{padding:5px 4px;border-top:1px solid var(--line);vertical-align:top;text-align:left}
 .tag.hard{background:#fed7aa66;color:#c2410c}.tag.hard,.tag.okfit{white-space:nowrap}.tag.okfit{background:color-mix(in srgb,#16a34a 16%,transparent);color:#15803d}
 .top-ok{border:2px solid #16a34a33;border-radius:14px;padding:12px 14px;margin:10px 0 6px;background:color-mix(in srgb,#16a34a 5%,transparent)}
+.hd .card{padding:14px 16px}.todo{margin:8px 0 10px;padding:8px 10px;border-radius:10px;background:var(--soft);font-weight:700;line-height:1.5;font-size:14px}
+.hdl{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:6px 10px;font-size:13px}.hdl span{display:block;color:var(--sub);font-size:11px;font-family:inherit}.hdl small{display:block;color:var(--sub);font-size:11px}
+.sl-list{display:flex;flex-direction:column;gap:8px}.sl-row{background:var(--card,#fff);border:1px solid var(--line);border-radius:12px;padding:10px 12px;cursor:pointer}
+.sl-row .row{flex-wrap:wrap;gap:4px 10px}.rules-chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.rules-chips .tag{margin:0;font-size:12.5px;padding:3px 9px;line-height:1.4;white-space:normal}
+.sl-row .act{font-size:12.5px;color:var(--sub);line-height:1.5}.sl-row .act b{color:var(--ink);margin-right:6px}
 .strat{margin-bottom:12px}.strat ol{margin:8px 0 0;padding-left:20px}.strat li{margin:3px 0}
 .vids a{font-size:12px;margin-right:10px}
 .foot{margin-top:30px;font-size:12px;color:var(--sub)}
@@ -276,7 +281,10 @@ ${halfPanel()}`;
 function halfPanel(){const L=D.indices.filter(x=>x.peak);if(!L.length)return"";
   const w=L.filter(x=>x.warn);
   return `<h2>반토막 전략 <span class="cnt">김종봉 · 장기 자금용 지수 분할 매수 (단기 매매 자금과 분리)</span></h2>${w.map(x=>`<div class="note"><b class="down">${esc(x.warn)}</b></div>`).join("")}
-<div class="tw"><table><thead><tr><th style="text-align:left">지수</th><th>최고 종가</th><th>지금</th><th>최고점 대비</th><th>반토막(−50%)</th><th>2차(−57%)</th><th>3차(−65%)</th><th style="text-align:left">지금 할 일</th></tr></thead><tbody>${L.map(x=>`<tr><td style="text-align:left"><b>${esc(x.name)}</b></td><td class="num">${x.peak.toLocaleString()}<div class="muted" style="font-size:11px">${ymd(x.peak_d)}</div></td><td class="num">${x.price.toLocaleString()}</td><td class="num">${pct(x.dd)}</td><td class="num">${x.half.toLocaleString()}</td><td class="num">${x.lv2.toLocaleString()}</td><td class="num">${x.lv3.toLocaleString()}</td><td style="text-align:left;white-space:normal"><b>${esc(x.stage)}</b></td></tr>`).join("")}</tbody></table></div>
+<div class="grid hd">${L.map(x=>`<div class="card"><div class="row"><b style="font-size:15px">${esc(x.name)}</b><b class="num">${pct(x.dd)}</b></div>
+<div class="todo">${esc(x.stage)}</div>
+<div class="hdl num"><div><span>최고 종가</span>${x.peak.toLocaleString()}<small>${ymd(x.peak_d)}</small></div><div><span>지금</span>${x.price.toLocaleString()}</div>
+<div><span>반토막 −50%</span>${x.half.toLocaleString()}</div><div><span>2차 −57%</span>${x.lv2.toLocaleString()}</div><div><span>3차 −65%</span>${x.lv3.toLocaleString()}</div></div></div>`).join("")}</div>
 <div class="note">지수가 최고점의 반토막이 나면 장기 자금으로 지수(ETF)나 우량주를 나눠 사기 시작해요. 단계마다 장기 자금의 1/3씩, 몰빵 금지, 하락장에서는 현금 30% 이상 유지. 바닥을 맞히려 하지 말고, 내 계좌 시나리오(어느 지수에서 얼마를 넣고, 최악이면 어떻게 할지)를 먼저 정하세요. 최고 종가는 이 사이트가 받은 약 8년 치 데이터 기준이에요.</div>`}
 function staleNote(){
   const m=(D.generated||"").match(/(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})/);if(!m)return"";
@@ -317,7 +325,9 @@ function renderSell(){
   const sells=all.filter(s=>s.virt&&s.virt.level==="강한 매도").sort((a,b)=>b.virt.score-a.virt.score);
   const warn=all.filter(s=>s.virt&&s.virt.level==="매도 주의").sort((a,b)=>b.virt.score-a.virt.score);
   const oks=all.filter(s=>s.virt&&s.virt.score_ok>=3.5).sort((a,b)=>b.virt.score_ok-a.virt.score_ok).slice(0,10);
-  const top=`<div class="top-ok"><h2 style="margin-top:0">바로 적용 가능 · 상위 매도 추천 <span class="cnt">종가로 판단해 다음 날 아침 예약·감시주문으로 처리할 수 있는 매도 규칙 점수순 · 상위 ${oks.length}개</span></h2>${oks.length?`<div class="tw"><table><thead><tr><th style="text-align:left">종목</th><th>현재가</th><th>점수</th><th style="text-align:left">걸린 규칙</th><th style="text-align:left">보유 중이라면 내일 아침</th></tr></thead><tbody>${oks.map(s=>`<tr data-c="${esc(s.code)}" style="cursor:pointer"><td style="text-align:left">${starBtn(s)}${ctry(s)}<b>${esc(s.name)}</b></td><td class="num">${fmt(s.price,s.market)} ${pct(s.chg)}</td><td class="num down"><b>${s.virt.score_ok}</b></td><td style="text-align:left;white-space:normal">${s.virt.items.filter(i=>i.hit&&i.fit==="ok").map(i=>`<span class="tag">${esc(i.rule)}</span>`).join("")}</td><td style="text-align:left;white-space:normal">시가 매도 예약, 또는 ${fmt(s.chart.l.at(-1),s.market)}(오늘 저가) 이탈 시 매도 감시주문</td></tr>`).join("")}</tbody></table></div>`:`<div class="empty">바로 매도할 만큼 규칙이 겹친 종목이 없어요</div>`}</div>`;
+  const top=`<div class="top-ok"><h2 style="margin-top:0">바로 적용 가능 · 상위 매도 추천 <span class="cnt">종가로 판단해 다음 날 아침 예약·감시주문으로 처리할 수 있는 매도 규칙 점수순 · 상위 ${oks.length}개</span></h2>${oks.length?`<div class="sl-list">${oks.map(s=>`<div class="sl-row" data-c="${esc(s.code)}"><div class="row"><span>${starBtn(s)}${ctry(s)}<b>${esc(s.name)}</b></span><span class="num">${fmt(s.price,s.market)} ${pct(s.chg)} · <b class="down">${s.virt.score_ok}점</b></span></div>
+<div class="rules-chips">${s.virt.items.filter(i=>i.hit&&i.fit==="ok").map(i=>`<span class="tag">${esc(i.rule)}</span>`).join("")}</div>
+<div class="act"><b>보유 중이라면 내일 아침</b> 시가 매도 예약, 또는 ${fmt(s.chart.l.at(-1),s.market)}(오늘 저가) 이탈 시 매도 감시주문</div></div>`).join("")}</div>`:`<div class="empty">바로 매도할 만큼 규칙이 겹친 종목이 없어요</div>`}</div>`;
   let h=`<div class="note"><b>모든 종목을 보유했다고 가정</b>하고 매도 규칙을 점검했어요. 매도 점수 = 충족된 매도 규칙 수(5·10일선 이탈은 0.5점). <b>3.5점 이상 강한 매도</b>, 2점 이상 매도 주의.</div>${filterBar("bfs")}${top}`;
   if(real.length){h+=`<h2>실제 보유 종목 <span class="cnt">★ = 진입 전략의 매도 규칙</span></h2><div class="grid">${real.map(s=>{const H=s.holding;return `<div class="card">${head(s)}<div class="sig"><div class="row"><span>${H.qty??"-"}주 · 평단 ${fmt(H.avg_price,s.market)}</span><b class="num">${pct(H.pnl_pct)}</b></div><div class="reason">진입 전략 ${esc(strat(H.strategy).short)} · 평가손익 ${fmt(H.pnl_amt,s.market)}</div>${chkList(H.items,s.market,false)}</div></div>`}).join("")}</div>`}
   h+=`<h2>강한 매도 <span class="cnt">${sells.length}개</span></h2>`;
