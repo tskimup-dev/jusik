@@ -1,43 +1,37 @@
-import re, requests, json
+import re, requests, json, datetime
 UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124 Safari/537.36"}
 S = requests.Session(); S.headers.update(UA)
 K = "https://kind.krx.co.kr/investwarn/"
-for path, main in [("investattentwarnrisky.do", "investattentwarnriskyMain"), ("tradinghaltissue.do", "searchTradingHaltIssueMain")]:
-    t = S.get(K + path, params={"method": main}, timeout=20).text
-    print(f"\n### {path}")
-    for m in re.finditer(r"(Sub|menuIndex|forward|searchCodeType|marketType|orderMode|currentPageSize|startDate|fromDate|selDate|searchFromDate)", t):
-        pass
-    for kw in ("Sub", "menuIndex", "forward", "fn_", "function f", "ajax", "searchForm"):
-        idx = [m.start() for m in re.finditer(re.escape(kw), t)][:6]
-        for i in idx:
-            print(f"  [{kw}] ", re.sub(r"\s+", " ", t[max(0, i - 160):i + 220]))
-    forms = re.findall(r"<form[^>]*>.*?</form>", t, flags=re.S)
-    for f in forms:
-        if "AKCFrm" in f: continue
-        print("  FORM:", re.sub(r"\s+", " ", f)[:1500])
-for u in ["https://finance.naver.com/research/company_list.naver", "https://finance.naver.com/sise/investment_alert.naver?type=warning"]:
-    t = S.get(u, timeout=20).text
-    print(f"\n### NEW {u}")
-    print("  apis:", sorted(set(re.findall(r"https?://[a-zA-Z0-9.\-]*(?:api|stock)[a-zA-Z0-9.\-]*/[A-Za-z0-9/_\-.?=&{}]*", t)))[:40])
-    print("  rel:", sorted(set(re.findall(r'"(/api/[^"]{3,120})"', t)))[:30])
-    i = t.find("__NEXT_DATA__"); print("  next_data:", t[i:i+600] if i > 0 else "none")
-    for kw in ("itemCode", "researchId", "nid", "goalPrice", "targetPrice", "brokerName"):
-        j = t.find(kw); print(f"  [{kw}]", re.sub(r"\s+", " ", t[max(0, j-150):j+250]) if j > 0 else "-")
-for u in ["https://m.stock.naver.com/api/research/company?page=1&pageSize=5", "https://m.stock.naver.com/api/stock/005930/research?page=1&pageSize=5",
-          "https://m.stock.naver.com/api/research/list?category=company&page=1&pageSize=5", "https://stock.naver.com/api/research/company?page=1&pageSize=5"]:
+today = datetime.date.today(); start = today - datetime.timedelta(days=30)
+S.get(K + "investattentwarnrisky.do", params={"method": "investattentwarnriskyMain"}, timeout=20)
+def clean(t): return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " | ", t))
+for mi, fw in (("1", "invstcautnisu_sub"), ("2", "invstwarnisu_sub"), ("3", "invstriskisu_sub")):
+    for extra in ({}, {"startDate": start.isoformat(), "endDate": today.isoformat()}):
+        d = {"method": "investattentwarnriskySub", "currentPageSize": "3000", "pageIndex": "1", "orderMode": "3" if mi != "1" else "4",
+             "orderStat": "D", "searchCodeType": "", "searchCorpName": "", "repIsuSrtCd": "", "menuIndex": mi, "forward": fw,
+             "searchFromDate": today.isoformat(), "marketType": "", **extra}
+        r = S.post(K + "investattentwarnrisky.do", data=d, headers={"Referer": K + "investattentwarnrisky.do?method=investattentwarnriskyMain", "X-Requested-With": "XMLHttpRequest"}, timeout=30)
+        rows = re.findall(r"<tr[^>]*>(.*?)</tr>", r.text, flags=re.S)
+        print(f"\n### WARN menu={mi} extra={bool(extra)} -> {r.status_code} len={len(r.text)} rows={len(rows)}")
+        for x in rows[:4]: print("   ", clean(x)[:300])
+        print("   codes:", re.findall(r"\b\d{6}\b", r.text)[:10], " onclick:", re.findall(r"onclick=\"([^\"]{0,80})", r.text)[:3])
+S.get(K + "tradinghaltissue.do", params={"method": "searchTradingHaltIssueMain"}, timeout=20)
+for extra in ({}, {"marketType": ""}, {"searchMode": "", "paxreq": "", "outsvcno": ""}):
+    d = {"method": "searchTradingHaltIssueSub", "currentPageSize": "3000", "pageIndex": "1", "searchCodeType": "", "searchCorpName": "", "forward": "tradinghaltissue_sub", **extra}
+    r = S.post(K + "tradinghaltissue.do", data=d, headers={"Referer": K + "tradinghaltissue.do?method=searchTradingHaltIssueMain", "X-Requested-With": "XMLHttpRequest"}, timeout=30)
+    rows = re.findall(r"<tr[^>]*>(.*?)</tr>", r.text, flags=re.S)
+    print(f"\n### HALT {extra} -> {r.status_code} len={len(r.text)} rows={len(rows)}")
+    for x in rows[:4]: print("   ", clean(x)[:300])
+r = S.post(K + "adminissue.do", data={"method": "searchAdminIssueSub", "currentPageSize": "3000", "pageIndex": "1", "menuIndex": "1"}, timeout=30)
+rows = re.findall(r"<tr[^>]*>(.*?)</tr>", r.text, flags=re.S)
+print(f"\n### ADMIN rows={len(rows)}"); [print("   ", clean(x)[:200], re.findall(r'"([^"]*\d{6}[^"]*)"', x)[:3]) for x in rows[1:4]]
+j = S.get("https://m.stock.naver.com/api/research/company", params={"page": 1, "pageSize": 3}, timeout=20).json()
+print("\n### RLIST", json.dumps(j[:1], ensure_ascii=False))
+rid = j[0]["researchId"]
+for u in [f"https://m.stock.naver.com/api/research/company/{rid}", f"https://m.stock.naver.com/api/research/{rid}",
+          "https://m.stock.naver.com/api/research/company?page=1&pageSize=3&itemCode=005930",
+          "https://m.stock.naver.com/api/research/company?page=1&pageSize=3&searchType=itemCode&itemCode=005930",
+          "https://m.stock.naver.com/api/stock/005930/research"]:
     try:
-        r = S.get(u, timeout=15); print(f"\n### TRY {u} -> {r.status_code} {r.text[:300]}")
-    except Exception as e:
-        print("TRY ERR", u, e)
-try:
-    r = S.get("https://fred.stlouisfed.org/graph/fredgraph.csv", params={"id": "UNRATE"}, timeout=90)
-    print("\n### FRED90", r.status_code, r.text[-80:])
-except Exception as e:
-    print("FRED90 ERR", e)
-for sid in ("CUUR0000SA0", "LNS14000000"):
-    try:
-        r = S.get(f"https://api.bls.gov/publicAPI/v1/timeseries/data/{sid}", timeout=30)
-        j = r.json(); d = j["Results"]["series"][0]["data"][:3]
-        print(f"\n### BLS {sid} {r.status_code} {j.get('status')} {d}")
-    except Exception as e:
-        print("BLS ERR", sid, e)
+        r = S.get(u, timeout=15); print(f"\n### R {u} -> {r.status_code} {r.text[:500]}")
+    except Exception as e: print("R ERR", u, e)
