@@ -22,6 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import backtest  # noqa: E402
 import data  # noqa: E402
 import universe  # noqa: E402
+import extra  # noqa: E402
 from analyze import analyze, strategy_catalog  # noqa: E402
 from ind import prepare, regime  # noqa: E402
 from strategies import ALL  # noqa: E402
@@ -294,6 +295,16 @@ def combo_scores(stocks, sectors, mkt_ok):
                 b += 0.5; why_b.append("200일선 위 +0.5")
             if not mkt_ok.get(m, True):
                 b -= 1; why_b.append("시장 점검 주의 −1")
+            rs = s.get("research")
+            if rs and rs["up"] > rs["down"]:
+                b += 0.5; why_b.append("증권사 목표가 상향 +0.5")
+            elif rs and rs["down"] > rs["up"]:
+                b -= 0.5; why_b.append("증권사 목표가 하향 −0.5")
+            kw = s.get("krx_warn")
+            if kw and kw["level"] == "투자주의":
+                b -= 1; why_b.append("거래소 투자주의 −1")
+            elif kw:
+                b = 0; why_b.append(f"거래소 {kw['level']} → 매수 제외")
             vs = s["virt"]["score"]
             if vs >= 2:
                 b -= vs / 2; why_b.append(f"매도 규칙 {vs:g}점 겹침 −{vs / 2:g}")
@@ -307,6 +318,8 @@ def combo_scores(stocks, sectors, mkt_ok):
                 sc += 1; why_s.append("약세 섹터 +1")
             if fam:
                 sc -= len(fam); why_s.append(f"매수 신호 {len(fam)}개와 충돌 −{len(fam)}")
+            if s.get("krx_warn") and s["krx_warn"]["level"] != "투자주의":
+                sc += 1; why_s.append(f"거래소 {s['krx_warn']['level']} +1")
         s["combo"] = {"buy": round(b, 1), "sell": round(sc, 1), "why_b": why_b, "why_s": why_s}
 
 
@@ -502,6 +515,25 @@ def main():
         live.append("미장")
     sectors = {"KR": sector_table(stocks, indices, "sector", "KR"), "US": sector_table(stocks, indices, "sector", "US"),
                "US_ind": sector_table(stocks, indices, "industry", "US")}
+    # ── 추가 데이터: KIND 시장경보·관리종목, 증권사 리포트, 매크로 신호등 ──
+    if demo:
+        kr = [s for s in stocks if s["market"] == "KR"]
+        alerts = {extra._norm(kr[0]["name"]): {"level": "투자경고", "reason": "단기 급등 등 시장경보", "date": "데모"}} if kr else {}
+        research = {s["code"]: {"items": [{"date": "2026-12-05", "broker": "데모증권", "title": "목표주가 상향 — 실적 개선", "tp": round(s["price"] * 1.3), "dir": "상향"}],
+                                "n": 1, "up": 1, "down": 0} for s in kr[1:4]}
+        mac = extra.demo_macro()
+    else:
+        alerts = extra.kind_alerts(print)
+        research = extra.naver_research([s["code"] for s in stocks if s["market"] == "KR"], print)
+        mac = extra.macro(print)
+    for s in stocks:
+        a = alerts.get(extra._norm(s["name"])) if s["market"] == "KR" else None
+        if a:
+            s["krx_warn"] = a
+            if a["level"] != "투자주의":  # 경고·위험·관리종목은 매수 추천에서 뺌
+                s["buy_level"], s["buy_ok"] = "", ""
+        if s["code"] in research:
+            s["research"] = research[s["code"]]
     combo_scores(stocks, sectors, mkt_ok)
     hist = load_history(demo, closes, pw)
     snap = snapshot(stocks, now)
@@ -517,7 +549,7 @@ def main():
         "sectors": sectors,
         "discover": {**{c: {"label": universe.CATS[c], "items": v} for c, v in disc.items()},
                      **{"idx_" + g: {"label": g + (" (시총 상위 근사)" if g in ("코스피200", "코스닥150") else ""), "items": v}
-                        for g, v in idx_groups.items()}}, "bt_summary": summary, "track": track, "acct_assumed": acct_assumed, "max_position_amt": pf.get("max_position_amt"), "catalog": strategy_catalog(), "errors": errors,
+                        for g, v in idx_groups.items()}}, "bt_summary": summary, "track": track, "macro": mac, "acct_assumed": acct_assumed, "max_position_amt": pf.get("max_position_amt"), "catalog": strategy_catalog(), "errors": errors,
     }
     raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
     enc = encrypt(gzip.compress(raw), pw)

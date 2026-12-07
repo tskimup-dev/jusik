@@ -249,7 +249,7 @@ function hover(id,st,idx,cw){const el=document.getElementById(id);if(!el)return;
 /* ── 조각 ── */
 const ctry=s=>`<span class="flag">${s.market==="KR"?"🇰🇷 국장":"🇺🇸 미장"}</span>`;
 const lvls=s=>`${s.virt&&s.virt.level?`<span class="lvl sell">${s.virt.level}</span>`:""}${s.buy_level?`<span class="lvl buy">${s.buy_level}</span>`:""}`;
-const head=s=>`<div class="row"><div>${starBtn(s)}<span class="nm">${esc(s.name)}</span><span class="cd">${esc(s.code)}</span>${ctry(s)}${s.style?`<span class="kind ${s.style.kind}">${s.style.kind}</span>`:""}${lvls(s)}</div><div class="px num">${fmt(s.price,s.market)} ${pct(s.chg)}</div></div>
+const head=s=>`<div class="row"><div>${starBtn(s)}<span class="nm">${esc(s.name)}</span><span class="cd">${esc(s.code)}</span>${ctry(s)}${s.krx_warn?`<span class="lvl sell" title="${esc(s.krx_warn.reason)} (${esc(s.krx_warn.date)})">⚠ 거래소 ${esc(s.krx_warn.level)}</span>`:""}${s.style?`<span class="kind ${s.style.kind}">${s.style.kind}</span>`:""}${lvls(s)}</div><div class="px num">${fmt(s.price,s.market)} ${pct(s.chg)}</div></div>
 <div style="margin-top:4px">${(s.tags||[]).filter(t=>t[0]!=="관심").map(t=>`<span class="tag" style="color:var(--accent)">${esc(t[0].replace(/^(국내|미국) /,""))}</span>`).join("")}<span class="tag ${s.regime}">장세 ${s.regime}</span><span class="tag">${s.above200?"200일선 위":"200일선 아래"}</span>${s.box?'<span class="tag">박스권</span>':""}${s.flow&&s.flow.div?'<span class="tag" style="color:var(--warn)">수급 괴리</span>':""}</div>`;
 const fitTag=g=>g.fit==="hard"?`<span class="tag hard" title="${esc(g.fit_why)}">직장인 적용 어려움</span>`:`<span class="tag okfit" title="${esc(g.fit_why)}">바로 적용</span>`;
 function sigBlock(s,g){return `<div class="sig"><div class="t"><span class="g ${g.grade}">${g.grade}</span>${esc(g.short)} ${fitTag(g)}<span class="muted" style="font-weight:500;font-size:12px">${esc(g.note)}</span></div>${g.fit==="hard"?`<div class="reason" style="color:#c2410c">${esc(g.fit_why)}</div>`:""}
@@ -283,8 +283,12 @@ ${staleNote()}
 <h2>시장 점검 <span class="cnt">오닐·미너비니 3가지: 지수 50일선 위 · 50일선 상승 · 200일선 상승</span></h2>
 <div class="mk">${D.indices.map(x=>`<div class="card"><div class="row"><b>${esc(x.name)}</b><span class="badge ${x.good?"ok":"no"}">${x.good?"양호":"주의"}</span></div><div class="num">${x.price.toLocaleString()} ${pct(x.chg)}</div><div class="reason">점검 ${x.health??"-"}/3 → ${x.health>=3?"매수 가능":x.health==2?"소액만":"매수 자제"} · 장세 ${x.regime}${x.above5!=null?` · 5일선 ${x.above5?"위(종가배팅 OK)":"아래"}`:""}</div>${spark(x.spark)}</div>`).join("")}</div>
 <div class="note">국장 ${ok.KR?"매수 환경 양호 (점검 2개 이상)":"<b class='down'>주의 — 점검 1개 이하, 신규 매수 자제 · 하락장이면 현금 30% 이상 (김종봉)</b>"} · 미장 ${ok.US?"매수 환경 양호 (점검 2개 이상)":"<b class='down'>주의 — 점검 1개 이하, 신규 매수 자제 · 하락장이면 현금 30% 이상 (김종봉)</b>"}</div>
-${halfPanel()}`;
+${macroPanel()}${halfPanel()}`;
 }
+function macroPanel(){const M=D.macro;if(!M||!M.items||!M.items.length)return"";
+  const col={초록:"#16a34a",노랑:"#d97706",빨강:"#dc2626"}[M.light]||"#6b7280";
+  return `<h2>매크로 신호등 <span class="cnt">유목민 · 중앙은행 긴축이 풀리는 신호 (미국 노동통계국 · 야후)</span></h2><div class="card"><div class="row" style="justify-content:flex-start;gap:12px"><span style="width:22px;height:22px;border-radius:50%;background:${col};display:inline-block"></span><b style="font-size:16px">${esc(M.light)}불</b><span class="muted">${esc(M.summary)}</span></div>
+<div class="sl-list" style="margin-top:10px">${M.items.map(i=>`<div class="sl-row" style="cursor:default"><div class="row"><b>${esc(i.name)}</b><span class="num"><b>${esc(i.value)}</b> ${i.good===true?'<span class="tag okfit">좋음</span>':i.good===false?'<span class="tag hard">주의</span>':'<span class="tag">보통</span>'}</span></div><div class="act"><b>${esc(i.state)}</b>${esc(i.note)}</div></div>`).join("")}</div></div>`}
 function halfPanel(){const L=D.indices.filter(x=>x.peak);if(!L.length)return"";
   const w=L.filter(x=>x.warn);
   return `<h2>반토막 전략 <span class="cnt">김종봉 · 장기 자금용 지수 분할 매수 (단기 매매 자금과 분리)</span></h2>${w.map(x=>`<div class="note"><b class="down">${esc(x.warn)}</b></div>`).join("")}
@@ -356,8 +360,14 @@ function renderSell(){
 function filings(s){const f=s.filings;if(!f)return"";
   return `<h2>최근 공시 <span class="cnt">${esc(f.src)}${f.form4_30d!=null?` · 30일 내부자 거래 신고 ${f.form4_30d}건`:""}</span></h2>${f.warn?`<div class="note" style="color:var(--up)"><b>⚠ ${esc(f.warn)}</b></div>`:""}
 <div class="tw"><table><thead><tr><th>공시</th><th>날짜</th></tr></thead><tbody>${f.items.map(x=>`<tr><td style="white-space:normal;text-align:left"><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.form)}</a></td><td>${esc(x.date)}</td></tr>`).join("")||'<tr><td colspan="2" class="muted">최근 공시 없음</td></tr>'}</tbody></table></div>`}
-function consensus(s){const c=s.consensus;if(!c||!c.target)return"";const up=(c.target/s.price-1)*100;
-  return `<div class="reason">증권사 컨센서스 목표가 <b class="num">${fmt(c.target,s.market)}</b> (${up>=0?"+":""}${up.toFixed(1)}%)${c.opinion?` · 투자의견 ${esc(c.opinion)}`:""}</div>`}
+function extraInfo(s){let h="";const w=s.krx_warn;
+  if(w)h+=`<div class="reason" style="color:#c2410c"><b>⚠ 한국거래소 ${esc(w.level)}</b> (${esc(w.date)}${w.reason?" · "+esc(w.reason):""})${w.level==="투자주의"?" — 하루짜리 주의, 매수 점수 −1":" — 매수 추천에서 제외"}</div>`;
+  const r=s.research;if(r&&r.items.length){const x=r.items[0];h+=`<div class="reason">증권사 리포트 최근 ${r.n}건${r.up?` · 목표가 상향 ${r.up}`:""}${r.down?` · 하향 ${r.down}`:""} — ${esc(x.date)} ${esc(x.broker)} "${esc(x.title)}"${x.tp?` 목표 ${fmt(x.tp,"KR")}`:""}</div>`}
+  return h}
+function researchList(s){const r=s.research;if(!r)return"";
+  return `<h2>최근 증권사 리포트 <span class="cnt">네이버 증권 리서치 · 최근 ${r.n}건</span></h2><div class="sl-list">${r.items.map(x=>`<div class="sl-row" style="cursor:default"><div class="row"><b>${esc(x.title)}</b><span class="muted" style="font-size:12px">${esc(x.date)} · ${esc(x.broker)}</span></div><div class="act">${x.tp?`목표주가 <b>${fmt(x.tp,"KR")}</b> (현재가 대비 ${((x.tp/s.price-1)*100).toFixed(0)}%)`:"목표주가 정보 없음"}${x.dir?` · <b class="${x.dir==="상향"?"up":"down"}">${x.dir}</b>`:""}${x.pdf?` · <a href="${esc(x.pdf)}" target="_blank" rel="noopener noreferrer">원문 PDF</a>`:""}</div></div>`).join("")}</div><div class="note">국내 리포트는 대부분 '매수' 의견이라 의견보다 목표가가 오르는지 내리는지를 보세요.</div>`}
+function consensus(s){const x=extraInfo(s);const c=s.consensus;if(!c||!c.target)return x;const up=(c.target/s.price-1)*100;
+  return x+`<div class="reason">증권사 컨센서스 목표가 <b class="num">${fmt(c.target,s.market)}</b> (${up>=0?"+":""}${up.toFixed(1)}%)${c.opinion?` · 투자의견 ${esc(c.opinion)}`:""}</div>`}
 
 /* ── 탭: 즐겨찾기 ── */
 function renderFav(){
@@ -468,7 +478,7 @@ function detail(code){
   else if(s.signals[0]){lv.push({y:s.signals[0].stop,c:"var(--down)",t:"손절"});lv.push({y:s.signals[0].target,c:"var(--up)",t:"목표"})}
   let h=`<div class="row" style="margin-bottom:10px"><span class="muted">${ymd(s.date)} 기준 · ${esc(s.source)}</span><button class="close" id="xx">닫기</button></div><div class="card">${head(s)}${chart(s,{h:300,n:130,levels:lv,box:s.box})}
 ${s.sector&&s.sector!=="미분류"?`<div class="reason">업종: <b>${esc(s.sector)}</b>${s.industry?" · "+esc(s.industry):""}</div>`:""}<div class="lv four num" style="grid-template-columns:repeat(4,1fr)"><div><b>ATR(20)</b>${fmt(s.atr,s.market)}</div><div><b>평균 일변동</b>${s.adr}%</div><div><b>POC</b>${s.vp?fmt(s.vp.poc,s.market):"-"}</div><div><b>박스권</b>${s.box?fmt(s.box.bot,s.market)+"~"+fmt(s.box.top,s.market):"-"}</div></div>
-${consensus(s)}${s.signals.map(g=>sigBlock(s,g)).join("")}${s.holding?holdSummary(s):""}</div>${filings(s)}`;
+${consensus(s)}${s.signals.map(g=>sigBlock(s,g)).join("")}${s.holding?holdSummary(s):""}</div>${researchList(s)}${filings(s)}`;
   if(s.flow){h+=`<h2>외국인·기관 (최근 10일, 주)</h2>${s.flow.div?`<div class="note" style="color:var(--warn)"><b>${esc(s.flow.div)}</b></div>`:""}<div class="tw"><table><thead><tr><th>날짜</th><th>기관</th><th>외국인</th></tr></thead><tbody>${s.flow.days.map(f=>`<tr><td>${esc(f[0])}</td><td class="num ${f[1]>0?"up":"down"}">${Math.round(f[1]).toLocaleString()}</td><td class="num ${f[2]>0?"up":"down"}">${Math.round(f[2]).toLocaleString()}</td></tr>`).join("")}</tbody></table></div><div class="note">20일 누적 외인+기관 ${Math.round(s.flow.cum).toLocaleString()}주</div>`}
   h+=`<h2>이 종목 백테스트 <span class="cnt">최근 약 ${D.bt_days}거래일 · R=손절 1회 손실 단위</span></h2><div class="tw"><table><thead><tr><th>전략</th><th>거래</th><th>승률</th><th>평균R</th><th>합계R</th><th>최대낙폭</th><th>평균보유</th></tr></thead><tbody>
 ${D.catalog.strategies.map(c=>{const b=s.backtest[c.key].stats;return `<tr><td>${esc(c.short)}</td>${b.n?`<td class="num">${b.n}</td><td class="num">${b.win}%</td><td class="num ${b.avgR>0?"up":"down"}">${b.avgR}</td><td class="num">${b.sumR}</td><td class="num">${b.mdd}R</td><td class="num">${b.days}일</td>`:`<td colspan="6" class="muted">신호 없음</td>`}</tr>`}).join("")}</tbody></table></div>
