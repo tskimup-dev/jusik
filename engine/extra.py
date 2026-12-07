@@ -144,7 +144,8 @@ def macro(log):
             prev = next((v for y, p, v in cpi if int(y) == int(cpi[k][0]) - 1 and p == cpi[k][1]), None)
             return (cpi[k][2] / prev - 1) * 100 if prev else None
         ys = [(k, yoy(k)) for k in range(len(cpi)) if yoy(k) is not None]
-        (k0, now), before = ys[0], next(v for k, v in ys if k >= k0 + 3)
+        k0, now = ys[0]
+        before = next(v for k, v in ys if k >= k0 + 3)
         add("cpi", "미국 물가(CPI, 전년 대비)", f"{now:.1f}%", "안정되는 중" if now < before - 0.1 else "다시 오르는 중" if now > before + 0.1 else "제자리",
             f"3개월 전 {before:.1f}% → 지금 {now:.1f}% ({cpi[k0][0]}년 {int(cpi[k0][1][1:])}월 발표치)", True if now < before - 0.1 else False if now > before + 0.1 else None)
         un = bls("LNS14000000")
