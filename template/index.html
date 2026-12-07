@@ -144,6 +144,7 @@ table.mini{width:100%;margin-top:6px;font-size:13px}table.mini td:first-child{wh
       <button data-t="today" class="on">오늘</button>
       <button data-t="buy">매수추천</button>
       <button data-t="sell">매도추천</button>
+      <button data-t="hist">추천 기록</button>
       <button data-t="sec">유망 섹터</button>
       <button data-t="k_dan">단타형</button>
       <button data-t="k_swing">스윙형</button>
@@ -156,6 +157,7 @@ table.mini{width:100%;margin-top:6px;font-size:13px}table.mini td:first-child{wh
   <section id="today" class="on"></section>
   <section id="buy"></section>
   <section id="sell"></section>
+  <section id="hist"></section>
   <section id="fav"></section>
   <section id="sec"></section>
   <section id="k_dan"></section>
@@ -390,6 +392,23 @@ ${sig.length?`<h2>이 성격의 매수 신호 종목</h2><div class="grid">${sig
 }
 function renderStyle(){renderKind("단타형","k_dan");renderKind("스윙형","k_swing");renderKind("장투형","k_jang")}
 
+/* ── 탭: 추천 기록 ── */
+function pathSVG(path){if(!path.length)return'<span class="muted" style="font-size:12px">아직 다음 거래일 전</span>';
+  const w=Math.max(60,path.length*12),h=34,m=Math.max(3,...path.map(Math.abs)),bw=Math.min(10,w/path.length-2);
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><line x1="0" y1="${h/2}" x2="${w}" y2="${h/2}" stroke="var(--line)"/>${path.map((v,i)=>{const bh=Math.abs(v)/m*(h/2-1);return `<rect x="${i*(w/path.length)+1}" y="${v>=0?h/2-bh:h/2}" width="${bw}" height="${Math.max(1,bh)}" fill="${v>=0?"var(--up)":"var(--down)"}"><title>${i+1}일째 ${v>0?"+":""}${v}%</title></rect>`}).join("")}</svg>`}
+function renderHist(){
+  const T=D.track||[];
+  let h=`<div class="note">매 업데이트마다 매수·매도추천 <b>종합 상위 10개</b>를 기록해 두고, 그 뒤 매일 종가가 추천 당시 가격보다 얼마나 움직였는지 보여줘요. 하루에 여러 번 갱신되면 그날 마지막 추천만 남겨요. 막대는 추천 다음 거래일부터의 종가 수익률(빨강 = 올라감, 파랑 = 내려감)이에요. 매도추천은 <b>내려갔으면 잘 맞힌 것</b>이에요.</div>`;
+  if(!T.length){$("#hist").innerHTML=h+`<div class="empty">아직 지난 기록이 없어요. 오늘 추천부터 쌓여서 다음 업데이트(다음 거래일)부터 흐름이 보여요.</div>`;return}
+  const stat=(L,sell)=>{const v=L.filter(x=>x.path.length);if(!v.length)return"아직 다음 거래일 전";const avg=v.reduce((a,x)=>a+x.ret,0)/v.length;const hit=v.filter(x=>sell?x.ret<0:x.ret>0).length;
+    return `평균 <b class="${avg>=0?"up":"down"}">${avg>0?"+":""}${avg.toFixed(2)}%</b> · ${sell?"내린 종목(적중)":"오른 종목(적중)"} <b>${hit}/${v.length}</b>`};
+  const rows=(L,sell)=>L.length?`<div class="sl-list">${L.map((x,i)=>`<div class="sl-row" data-c="${esc(x.code)}"><div class="row"><span><b class="rank" style="background:${sell?"var(--down)":"var(--up)"}">${i+1}</b>${x.market==="KR"?"🇰🇷":"🇺🇸"} <b>${esc(x.name)}</b> <span class="muted" style="font-size:12px">종합 ${x.score}점</span></span><span class="num">${fmt(x.price,x.market)} → ${fmt(x.now,x.market)} <b class="${x.ret>=0?"up":"down"}">${x.ret>0?"+":""}${x.ret}%</b>${x.path.length?(sell?(x.ret<0?' <span class="tag okfit">적중</span>':' <span class="tag hard">빗나감</span>'):(x.ret>0?' <span class="tag okfit">적중</span>':' <span class="tag hard">빗나감</span>')):""}</span></div>
+<div class="row" style="margin-top:6px;justify-content:flex-start;gap:12px">${pathSVG(x.path)}${x.path.length?`<span class="muted" style="font-size:12px">${x.path.length}거래일 · 최고 ${Math.max(...x.path)>0?"+":""}${Math.max(...x.path)}% · 최저 ${Math.min(...x.path)>0?"+":""}${Math.min(...x.path)}%</span>`:""}</div></div>`).join("")}</div>`:`<div class="empty">기록 없음</div>`;
+  h+=T.map((d,k)=>{const body=`<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(380px,1fr));align-items:start"><div><h3>매수 추천 → 지금 <span class="cnt">${stat(d.buy,false)}</span></h3>${rows(d.buy,false)}</div><div><h3>매도 추천 → 지금 <span class="cnt">${stat(d.sell,true)}</span></h3>${rows(d.sell,true)}</div></div>`;
+    return k===0?`<h2>${esc(d.t)} 추천은 지금 어떻게 됐나 <span class="cnt">가장 최근 지난 추천</span></h2>${body}`:`<details class="card" style="margin-top:10px"><summary><b>${esc(d.t)} 추천</b> <span class="muted">매수 ${stat(d.buy,false)} · 매도 ${stat(d.sell,true)}</span></summary>${body}</details>`}).join("");
+  $("#hist").innerHTML=h;
+}
+
 /* ── 탭: 유망 섹터 ── */
 let secM="KR",secOpen=null;
 function renderSec(){
@@ -584,7 +603,7 @@ function showTab(t){document.querySelectorAll("nav button").forEach(b=>b.classLi
   document.querySelectorAll("section").forEach(x=>x.classList.toggle("on",x.id===t))}
 function render(){
   $("#gen").textContent=`${D.generated} 갱신`;
-  renderToday();renderBuy();renderSell();renderFav();renderSec();renderStyle();renderDisc();renderAll();renderBT();renderRules();
+  renderToday();renderBuy();renderSell();renderHist();renderFav();renderSec();renderStyle();renderDisc();renderAll();renderBT();renderRules();
   if(fav.list().length)showTab("fav");
   $("#foot").innerHTML=`${D.errors.length?`<details><summary>데이터 오류 ${D.errors.length}건</summary><ul>${D.errors.map(e=>`<li>${esc(e)}</li>`).join("")}</ul></details>`:""}
 <p>이 페이지는 정해 둔 규칙이 충족됐는지만 보여줍니다. 매수·매도 결정과 결과는 본인 책임이에요. 과거 성과는 미래 수익을 보장하지 않습니다.</p>

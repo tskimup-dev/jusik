@@ -209,6 +209,66 @@ def sector_table(stocks, indices, key="sector", market="KR", min_n=3):
     return rows
 
 
+def _decrypt(enc, password):
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
+    d = base64.b64decode
+    key = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=d(enc["salt"]), iterations=enc["iter"]).derive(password.encode())
+    return AESGCM(key).decrypt(d(enc["iv"]), d(enc["ct"]), None)
+
+
+def load_history(demo, closes, pw=""):
+    """지난 추천 기록: 배포된 사이트의 hist.json(암호화)을 받아 이어 씀"""
+    if demo:  # 데모: 3일 전·1일 전에 추천했다고 가정한 가짜 기록
+        out = []
+        for back, day in ((3, "데모-3일 전"), (1, "데모-어제")):
+            picks = [{"code": c, "name": c, "market": "KR", "price": v[-1 - back][1], "bd": v[-1 - back][0], "score": 5 - k}
+                     for k, (c, v) in enumerate(list(closes.items())[:5])]
+            out.append({"day": day, "t": day, "buy": picks[:3], "sell": picks[3:]})
+        return out
+    import requests
+    repo = os.environ.get("GITHUB_REPOSITORY", "")
+    if "/" not in repo:
+        return []
+    owner, name = repo.split("/", 1)
+    try:
+        r = requests.get(f"https://{owner.lower()}.github.io/{name}/hist.json", timeout=20)
+        if r.status_code != 200:
+            print(f"[기록] 이전 기록 없음 (HTTP {r.status_code}) — 오늘부터 쌓아요")
+            return []
+        return json.loads(gzip.decompress(_decrypt(r.json(), pw)))
+    except Exception as e:  # noqa: BLE001
+        print(f"[기록] 이전 기록 불러오기 실패: {e}")
+        return []
+
+
+def snapshot(stocks, now):
+    def pick(s, score):
+        return {"code": s["code"], "name": s["name"], "market": s["market"], "price": s["price"],
+                "bd": s["chart"]["d"][-1] if s.get("chart") else "", "score": score}
+    b = sorted([s for s in stocks if s.get("combo", {}).get("buy", 0) > 0], key=lambda s: -s["combo"]["buy"])[:10]
+    sl = sorted([s for s in stocks if s.get("combo", {}).get("sell", 0) >= 2], key=lambda s: -s["combo"]["sell"])[:10]
+    return {"day": now.strftime("%Y-%m-%d"), "t": now.strftime("%m/%d %H:%M"),
+            "buy": [pick(s, s["combo"]["buy"]) for s in b], "sell": [pick(s, s["combo"]["sell"]) for s in sl]}
+
+
+def track_history(hist, closes):
+    """지난 추천이 그 뒤 어떻게 움직였는지: 추천가 대비 매일 종가 수익률"""
+    out = []
+    for h in hist[:-1][::-1][:30]:
+        day = {"day": h["day"], "t": h["t"], "buy": [], "sell": []}
+        for side in ("buy", "sell"):
+            for p in h[side]:
+                cl = closes.get(p["code"])
+                if not cl or not p.get("price"):
+                    continue
+                path = [round((c / p["price"] - 1) * 100, 2) for d, c in cl if str(d) > str(p.get("bd", ""))][:20]
+                day[side].append({**p, "now": cl[-1][1], "ret": round((cl[-1][1] / p["price"] - 1) * 100, 2), "path": path})
+        out.append(day)
+    return out
+
+
 def combo_scores(stocks, sectors, mkt_ok):
     """모든 전략·매도 규칙을 겹쳐 본 종합 점수 (업데이트 시점 기준)"""
     tag = {(m, r["name"]): r["tag"] for m in ("KR", "US") for r in sectors.get(m, [])}
@@ -334,6 +394,7 @@ def main():
     print(f"분석 대상: 핵심 {n_core}개 + 지수 구성 {len(items) - n_core}개")
 
     stocks, bt_all = [], {s.key: [] for s in ALL}
+    closes = {}  # 추천 기록 추적용: 종목별 최근 40일 종가
     sim = {"trades": {}, "px": {}}
     why_codes = {}
     for n, it in enumerate(items):
@@ -406,6 +467,7 @@ def main():
                                      "c": [round(cc[max(0, lb - k)], 4) for k in (bt_days, 500, 250, 0)]}
             if light and not res["signals"] and not res["virt"]["level"]:
                 res["chart"] = None  # 용량 절약: 신호 없는 지수 종목은 차트 생략
+            closes[it["code"]] = [(b["d"], round(b["c"], 4)) for b in B["bars"][-40:]]
             stocks.append(res)
         except Exception as e:  # noqa: BLE001
             if "상장 기간" in str(e) or light:
@@ -441,6 +503,11 @@ def main():
     sectors = {"KR": sector_table(stocks, indices, "sector", "KR"), "US": sector_table(stocks, indices, "sector", "US"),
                "US_ind": sector_table(stocks, indices, "industry", "US")}
     combo_scores(stocks, sectors, mkt_ok)
+    hist = load_history(demo, closes, pw)
+    snap = snapshot(stocks, now)
+    hist = [h for h in hist if h["day"] != snap["day"]] + [snap]
+    hist = hist[-90:]
+    track = track_history(hist, closes)
     payload = {
         "generated": now.strftime("%Y-%m-%d %H:%M KST"), "demo": demo, "live": live,
         "account": pf.get("account", {}), "risk_pct": pf.get("risk_pct", {}),
@@ -450,7 +517,7 @@ def main():
         "sectors": sectors,
         "discover": {**{c: {"label": universe.CATS[c], "items": v} for c, v in disc.items()},
                      **{"idx_" + g: {"label": g + (" (시총 상위 근사)" if g in ("코스피200", "코스닥150") else ""), "items": v}
-                        for g, v in idx_groups.items()}}, "bt_summary": summary, "acct_assumed": acct_assumed, "max_position_amt": pf.get("max_position_amt"), "catalog": strategy_catalog(), "errors": errors,
+                        for g, v in idx_groups.items()}}, "bt_summary": summary, "track": track, "acct_assumed": acct_assumed, "max_position_amt": pf.get("max_position_amt"), "catalog": strategy_catalog(), "errors": errors,
     }
     raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
     enc = encrypt(gzip.compress(raw), pw)
@@ -463,6 +530,8 @@ def main():
     out.mkdir(exist_ok=True)
     (out / "index.html").write_text(html, encoding="utf-8")
     (out / "bt.json").write_text(json.dumps(sim_enc), encoding="utf-8")
+    (out / "hist.json").write_text(json.dumps(encrypt(gzip.compress(json.dumps(hist, ensure_ascii=False).encode()), pw)), encoding="utf-8")
+    print(f"추천 기록: {len(hist)}일치 (오늘 매수 {len(snap['buy'])} · 매도 {len(snap['sell'])}), 추적 {len(track)}일")
     print(f"시뮬레이션 데이터: 원본 {len(simraw) // 1024}KB → site/bt.json")
     (out / ".nojekyll").write_text("")
     (out / "robots.txt").write_text("User-agent: *\nDisallow: /\n")
