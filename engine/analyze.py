@@ -294,6 +294,11 @@ def order_plan(sig, strat_key, mkt, cb):
     _f = (lambda x: f"{x:,.0f}원") if mkt == "KR" else (lambda x: f"${x:,.2f}")  # noqa: E731
     cap = sig.get("chase") or e * 1.03
     lines = []
+    if strat_key == "envpull":
+        lines.append(f"매수: 다음 거래일 15일선 근처 {_f(e)} 이하 자동감시 매수 (매일 밤 15일선 위치에 맞춰 가격 수정)")
+        lines.append(f"익절: 잔고편입 자동매도 +3% ({_f(e * 1.03)}) 30% · +5% ({_f(e * 1.05)}) 30% · +9% ({_f(e * 1.09)}) 나머지")
+        lines.append(f"손절: 종가가 20일선({_f(st / 0.99)}) 아래로 마감하면 다음 날 매도, 3~5일 안에 반등 없으면 정리")
+        return lines
     if strat_key == "larry":
         k = sig["buy_k"]
         lines.append(f"매수: 내일 9시 시가를 확인하고 '시가 + {_f(k)}' 가격에 자동감시 매수(이상이면 매수) 설정 — 오늘 종가 기준이면 약 {_f(e + k)}")
