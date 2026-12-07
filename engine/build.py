@@ -209,6 +209,47 @@ def sector_table(stocks, indices, key="sector", market="KR", min_n=3):
     return rows
 
 
+def combo_scores(stocks, sectors, mkt_ok):
+    """모든 전략·매도 규칙을 겹쳐 본 종합 점수 (업데이트 시점 기준)"""
+    tag = {(m, r["name"]): r["tag"] for m in ("KR", "US") for r in sectors.get(m, [])}
+    GW = {"A": 3, "B": 2, "C": 1}
+    for s in stocks:
+        m = s["market"]
+        fam = {}
+        for g in s["signals"]:
+            w = GW[g["grade"]] + (0.5 if g.get("fit") == "ok" else 0)
+            fam[g["fam"]] = max(fam.get(g["fam"], 0), w)
+        why_b, why_s = [], []
+        b = sum(fam.values())
+        if fam:
+            why_b.append(f"매매법 {len(fam)}개 신호 +{b:g}")
+            if s["buy_level"] == "강한 매수":
+                b += 2; why_b.append("강한 매수 +2")
+            if any("순매수" in r for g in s["signals"] for r in g["reasons"]):
+                b += 1; why_b.append("외국인+기관 순매수 +1")
+            t = tag.get((m, s.get("sector")))
+            if t in ("주도", "떠오름"):
+                b += 1; why_b.append(f"{'주도' if t == '주도' else '떠오르는'} 섹터 +1")
+            if s.get("above200"):
+                b += 0.5; why_b.append("200일선 위 +0.5")
+            if not mkt_ok.get(m, True):
+                b -= 1; why_b.append("시장 점검 주의 −1")
+            vs = s["virt"]["score"]
+            if vs >= 2:
+                b -= vs / 2; why_b.append(f"매도 규칙 {vs:g}점 겹침 −{vs / 2:g}")
+        sc = s["virt"]["score"]
+        if sc:
+            why_s.append(f"매도 규칙 {len([i for i in s['virt']['items'] if i['hit']])}개 {sc:g}점")
+            if not s.get("above200"):
+                sc += 0.5; why_s.append("200일선 아래 +0.5")
+            t = tag.get((m, s.get("sector")))
+            if t == "약세":
+                sc += 1; why_s.append("약세 섹터 +1")
+            if fam:
+                sc -= len(fam); why_s.append(f"매수 신호 {len(fam)}개와 충돌 −{len(fam)}")
+        s["combo"] = {"buy": round(b, 1), "sell": round(sc, 1), "why_b": why_b, "why_s": why_s}
+
+
 def main():
     demo = "--demo" in sys.argv
     pw = "demo" if demo else os.environ.get("SITE_PASSWORD", "")
@@ -397,14 +438,16 @@ def main():
         live.append("국장")
     if (wd < 5 and hm >= 22 * 60 + 30) or (0 < wd <= 5 and hm < 6 * 60):
         live.append("미장")
+    sectors = {"KR": sector_table(stocks, indices, "sector", "KR"), "US": sector_table(stocks, indices, "sector", "US"),
+               "US_ind": sector_table(stocks, indices, "industry", "US")}
+    combo_scores(stocks, sectors, mkt_ok)
     payload = {
         "generated": now.strftime("%Y-%m-%d %H:%M KST"), "demo": demo, "live": live,
         "account": pf.get("account", {}), "risk_pct": pf.get("risk_pct", {}),
         "max_position_pct": pf.get("max_position_pct", 30), "bt_days": bt_days,
         "indices": indices, "market_ok": mkt_ok, "foreign": fx,
         "stocks": stocks,
-        "sectors": {"KR": sector_table(stocks, indices, "sector", "KR"), "US": sector_table(stocks, indices, "sector", "US"),
-                    "US_ind": sector_table(stocks, indices, "industry", "US")},
+        "sectors": sectors,
         "discover": {**{c: {"label": universe.CATS[c], "items": v} for c, v in disc.items()},
                      **{"idx_" + g: {"label": g + (" (시총 상위 근사)" if g in ("코스피200", "코스닥150") else ""), "items": v}
                         for g, v in idx_groups.items()}}, "bt_summary": summary, "acct_assumed": acct_assumed, "max_position_amt": pf.get("max_position_amt"), "catalog": strategy_catalog(), "errors": errors,
