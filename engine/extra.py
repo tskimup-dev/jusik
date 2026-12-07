@@ -137,12 +137,16 @@ def macro(log):
         S.headers.update(UA)
         def bls(sid):
             j = S.get(f"https://api.bls.gov/publicAPI/v1/timeseries/data/{sid}", timeout=30).json()
-            return [(d["year"], d["period"], float(d["value"])) for d in j["Results"]["series"][0]["data"] if d["period"].startswith("M")]
+            return [(d["year"], d["period"], float(d["value"])) for d in j["Results"]["series"][0]["data"]
+                    if d["period"].startswith("M") and re.fullmatch(r"-?\d+(\.\d+)?", d["value"].strip())]  # 발표 안 된 달('-')은 건너뜀
         cpi = bls("CUUR0000SA0")  # 최신 순
-        yoy = lambda k: (cpi[k][2] / next(v for y, p, v in cpi if int(y) == int(cpi[k][0]) - 1 and p == cpi[k][1]) - 1) * 100  # noqa: E731
-        now, before = yoy(0), yoy(3)
+        def yoy(k):
+            prev = next((v for y, p, v in cpi if int(y) == int(cpi[k][0]) - 1 and p == cpi[k][1]), None)
+            return (cpi[k][2] / prev - 1) * 100 if prev else None
+        ys = [(k, yoy(k)) for k in range(len(cpi)) if yoy(k) is not None]
+        (k0, now), before = ys[0], next(v for k, v in ys if k >= k0 + 3)
         add("cpi", "미국 물가(CPI, 전년 대비)", f"{now:.1f}%", "안정되는 중" if now < before - 0.1 else "다시 오르는 중" if now > before + 0.1 else "제자리",
-            f"3개월 전 {before:.1f}% → 지금 {now:.1f}% ({cpi[0][0]}년 {int(cpi[0][1][1:])}월)", True if now < before - 0.1 else False if now > before + 0.1 else None)
+            f"3개월 전 {before:.1f}% → 지금 {now:.1f}% ({cpi[k0][0]}년 {int(cpi[k0][1][1:])}월 발표치)", True if now < before - 0.1 else False if now > before + 0.1 else None)
         un = bls("LNS14000000")
         u0, umin = un[0][2], min(v for _, _, v in un[:12])
         add("unemp", "미국 실업률", f"{u0:.1f}%", "고용 둔화(금리 인하 압력)" if u0 >= umin + 0.3 else "고용 탄탄",
