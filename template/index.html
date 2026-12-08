@@ -36,6 +36,12 @@ button{font:inherit;cursor:pointer}
 header{position:sticky;top:0;z-index:5;background:var(--bg);padding:14px 0 0}
 .top{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
 .top h1{font-size:17px;margin:0}.top .gen{font-size:12px;color:var(--sub)}
+.topr{display:flex;align-items:center;gap:8px}
+.ubtn{font:inherit;font-size:12px;padding:4px 10px;border-radius:14px;border:1px solid var(--line,#ccc);background:transparent;color:inherit;cursor:pointer;white-space:nowrap}
+.ubtn:disabled{opacity:.55;cursor:default}
+.upd-box{margin:8px 0;padding:10px 12px;border:1px solid var(--line,#ccc);border-radius:10px;font-size:13px;line-height:1.5}
+.upd-box input{width:100%;box-sizing:border-box;padding:8px;margin:6px 0;font:inherit}
+.upd-box p{margin:0 0 4px}.upd-foot{margin-top:6px;font-size:11px;text-align:right}.upd-foot a{color:var(--sub)}
 nav{display:flex;gap:4px;overflow-x:auto;margin-top:10px;border-bottom:1px solid var(--line);scrollbar-width:none}
 nav button{border:0;background:none;color:var(--sub);padding:9px 12px;border-bottom:2px solid transparent;white-space:nowrap;font-weight:600}
 nav button.on{color:var(--ink);border-color:var(--ink)}
@@ -139,7 +145,16 @@ details.mem{border-top:1px solid var(--line);padding:8px 0}details.mem summary{c
 
 <div id="app">
   <header>
-    <div class="top"><h1>매매 대시보드</h1><span class="gen" id="gen"></span></div>
+    <div class="top"><h1>매매 대시보드</h1><span class="topr"><span class="gen" id="gen"></span><button type="button" class="ubtn" id="updBtn">⟳ 업데이트</button></span></div>
+    <div id="updBox" class="upd-box" hidden>
+      <div id="updMsg"></div>
+      <div id="updTok" hidden>
+        <p>처음 한 번만 GitHub 토큰을 넣어 주세요. 이 기기 브라우저에만 저장되고 사이트 파일에는 들어가지 않아요.</p>
+        <input type="password" id="tokIn" placeholder="github_pat_로 시작하는 토큰" autocomplete="off">
+        <button type="button" class="btn" id="tokSave">저장하고 업데이트</button>
+      </div>
+      <div class="upd-foot"><a href="#" id="tokDel">토큰 지우기</a></div>
+    </div>
     <nav id="nav">
       <button data-t="rules">전략 규칙</button>
       <button data-t="fav">즐겨찾기</button>
@@ -632,6 +647,62 @@ document.addEventListener("click",e=>{const st=e.target.closest("[data-fav]");
     const inDetail=!!e.target.closest("#detail");renderToday();renderBuy();renderSell();renderSec();renderRules();renderFav();renderStyle();renderDisc();renderAll();
     if(inDetail)detail(st.dataset.fav);return}
   const el=e.target.closest("[data-c]");if(el&&!e.target.closest("#detail")){e.preventDefault();detail(el.dataset.c)}});
+
+/* ---- 수동 업데이트 버튼: GitHub Actions '대시보드 갱신'을 실행 ---- */
+(function(){
+  const host=location.hostname, owner=host.endsWith(".github.io")?host.split(".")[0]:"tskimup-dev";
+  const repo=(location.pathname.split("/").filter(Boolean)[0])||"jusik";
+  const API=`https://api.github.com/repos/${owner}/${repo}/actions`, WF="update.yml";
+  const btn=$("#updBtn"), box=$("#updBox"), msg=$("#updMsg"), tokBox=$("#updTok");
+  let timer=null;
+  const say=t=>{box.hidden=false;msg.textContent=t;};
+  const hdr=()=>({"Authorization":"Bearer "+store.get("gh_tok"),"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"});
+  async function latest(){
+    const r=await fetch(`${API}/workflows/${WF}/runs?per_page=1`,{headers:hdr(),cache:"no-store"});
+    if(r.status===401||r.status===403||r.status===404) throw new Error("tok");
+    return ((await r.json()).workflow_runs||[])[0];
+  }
+  function watch(id,t0){
+    btn.disabled=true; clearInterval(timer);
+    const tick=async()=>{
+      try{
+        const r=await fetch(`${API}/runs/${id}`,{headers:hdr(),cache:"no-store"}).then(x=>x.json());
+        const m=Math.max(0,Math.round((Date.now()-t0)/60000));
+        if(r.status!=="completed"){say(`업데이트 진행 중… ${m}분 지남 (보통 20~25분 걸려요. 이 창을 닫아도 계속 진행돼요)`);return;}
+        clearInterval(timer);
+        if(r.conclusion==="success"){say("업데이트 완료! 1분 뒤 새 데이터로 다시 불러와요.");setTimeout(()=>location.reload(),60000);}
+        else{say(`업데이트 실패(${r.conclusion}). 잠시 뒤 다시 눌러 주세요.`);btn.disabled=false;}
+      }catch(e){}
+    };
+    tick(); timer=setInterval(tick,20000);
+  }
+  async function run(){
+    if(!store.get("gh_tok")){box.hidden=false;tokBox.hidden=false;msg.textContent="";return;}
+    tokBox.hidden=true; btn.disabled=true; say("확인 중…");
+    try{
+      const cur=await latest();
+      if(cur&&cur.status!=="completed"){say("이미 업데이트가 진행 중이에요. 상태를 따라갈게요.");watch(cur.id,Date.parse(cur.created_at));return;}
+      const t0=Date.now();
+      const r=await fetch(`${API}/workflows/${WF}/dispatches`,{method:"POST",headers:{...hdr(),"Content-Type":"application/json"},body:JSON.stringify({ref:"main"})});
+      if(r.status===401||r.status===403||r.status===404) throw new Error("tok");
+      if(!r.ok) throw new Error("http "+r.status);
+      say("업데이트 요청 보냄. 시작을 기다리는 중…");
+      for(let i=0;i<12;i++){
+        await new Promise(z=>setTimeout(z,5000));
+        const n=await latest();
+        if(n&&Date.parse(n.created_at)>=t0-60000&&(!cur||n.id!==cur.id)){watch(n.id,Date.parse(n.created_at));return;}
+      }
+      say("요청은 보냈어요. 20~25분 뒤 새로고침해 주세요.");btn.disabled=false;
+    }catch(e){
+      btn.disabled=false;
+      if(e.message==="tok"){store.del("gh_tok");tokBox.hidden=false;say("토큰이 맞지 않거나 만료됐어요. 새 토큰을 넣어 주세요.");}
+      else say("요청 실패: 인터넷 연결을 확인하고 다시 눌러 주세요.");
+    }
+  }
+  btn.addEventListener("click",run);
+  $("#tokSave").addEventListener("click",()=>{const v=$("#tokIn").value.trim();if(!v)return;store.set("gh_tok",v);$("#tokIn").value="";run();});
+  $("#tokDel").addEventListener("click",e=>{e.preventDefault();store.del("gh_tok");tokBox.hidden=false;say("토큰을 지웠어요.");});
+})();
 </script>
 </body>
 </html>
