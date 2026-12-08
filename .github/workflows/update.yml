@@ -4,19 +4,40 @@ on:
   schedule:
     # 평일(월~금) 하루 4번, KST 09·11·15·20시. 주말은 쉼 (cron은 UTC)
     - cron: "7 0,2,6,11 * * 1-5"   # 월~금 09·11·15·20시 KST
+    # 예비: GitHub가 예약 실행을 빠뜨리는 경우가 있어 40분 뒤 한 번 더 확인.
+    # 직전 70분 안에 갱신이 끝났거나 진행 중이면 아무것도 안 하고 끝남.
+    - cron: "47 0,2,6,11 * * 1-5"
   workflow_dispatch:           # Actions 탭에서 'Run workflow'로 수동 갱신
 
 permissions:
   contents: read
+  actions: read
   pages: write
   id-token: write
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      go: ${{ steps.c.outputs.go }}
+    steps:
+      - id: c
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ github.event_name }}" != "schedule" ]; then echo "go=true" >> $GITHUB_OUTPUT; exit 0; fi
+          since=$(date -u -d '70 minutes ago' +%s)
+          recent=$(gh api "repos/${{ github.repository }}/actions/workflows/update.yml/runs?per_page=10" \
+            --jq "[.workflow_runs[] | select(.id != ${{ github.run_id }}) | select(.conclusion==\"success\" or .status!=\"completed\") | select((.created_at|fromdateiso8601) > $since)] | length")
+          if [ "$recent" -gt 0 ]; then echo "최근 갱신 있음 → 건너뜀"; echo "go=false" >> $GITHUB_OUTPUT; else echo "go=true" >> $GITHUB_OUTPUT; fi
+
   build:
+    needs: check
+    if: needs.check.outputs.go == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
