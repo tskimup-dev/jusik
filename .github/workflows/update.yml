@@ -17,6 +17,13 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
+      - name: 무료 조건 확인 (공개 저장소일 때만 실행)
+        run: |
+          if [ "${{ github.event.repository.private }}" = "true" ]; then
+            echo "::error::저장소가 비공개(Private)예요. 비공개면 Actions 무료 시간이 줄고 Pages도 유료 기능이라 업데이트를 멈춥니다. Settings → General → Danger Zone에서 Public으로 되돌리세요."
+            exit 1
+          fi
+          echo "공개 저장소 → Actions·Pages 무료"
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
