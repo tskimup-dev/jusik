@@ -60,6 +60,71 @@ def mfi(bars, n=14):
     return out
 
 
+def wma(x, n):
+    out = [None] * len(x)
+    w = n * (n + 1) / 2
+    for i in range(n - 1, len(x)):
+        seg = x[i - n + 1:i + 1]
+        if any(v is None for v in seg):
+            continue
+        out[i] = sum(v * (k + 1) for k, v in enumerate(seg)) / w
+    return out
+
+
+def hma(x, n):
+    """헐 이동평균: 가격 변화에 빠르게 반응 (타일러 청산용)"""
+    a, b = wma(x, n // 2), wma(x, n)
+    d = [None if p is None or q is None else 2 * p - q for p, q in zip(a, b)]
+    return wma(d, max(2, int(n ** 0.5)))
+
+
+def rsi(c, n=14):
+    """와일더 RSI"""
+    out = [None] * len(c)
+    if len(c) <= n:
+        return out
+    g = l = 0.0
+    for i in range(1, n + 1):
+        d = c[i] - c[i - 1]
+        g += max(d, 0)
+        l += max(-d, 0)
+    g, l = g / n, l / n
+    out[n] = 100.0 if l == 0 else 100 - 100 / (1 + g / l)
+    for i in range(n + 1, len(c)):
+        d = c[i] - c[i - 1]
+        g = (g * (n - 1) + max(d, 0)) / n
+        l = (l * (n - 1) + max(-d, 0)) / n
+        out[i] = 100.0 if l == 0 else 100 - 100 / (1 + g / l)
+    return out
+
+
+def cci(bars, n=100):
+    tp = [(b["h"] + b["l"] + b["c"]) / 3 for b in bars]
+    out = [None] * len(bars)
+    for i in range(n - 1, len(bars)):
+        seg = tp[i - n + 1:i + 1]
+        m = sum(seg) / n
+        md = sum(abs(v - m) for v in seg) / n
+        out[i] = 0.0 if md == 0 else (tp[i] - m) / (0.015 * md)
+    return out
+
+
+def ichimoku_cloud(bars):
+    """일목 구름 (선행스팬1·2를 26봉 앞으로) → i 시점 구름 상단·하단·초록 여부"""
+    h = [b["h"] for b in bars]
+    l = [b["l"] for b in bars]
+    mid = lambda i, n: (max(h[i - n + 1:i + 1]) + min(l[i - n + 1:i + 1])) / 2 if i >= n - 1 else None  # noqa: E731
+    top, bot, green = [None] * len(bars), [None] * len(bars), [None] * len(bars)
+    for i in range(len(bars)):
+        j = i - 26
+        if j < 51:
+            continue
+        a = (mid(j, 9) + mid(j, 26)) / 2
+        b = mid(j, 52)
+        top[i], bot[i], green[i] = max(a, b), min(a, b), a > b
+    return top, bot, green
+
+
 def stdev(x, n):
     out = [None] * len(x)
     for i in range(n - 1, len(x)):
@@ -79,6 +144,11 @@ def prepare(bars):
     bbu = [None if m is None else m + 2 * d for m, d in zip(m20, sd)]
     bbl = [None if m is None else m - 2 * d for m, d in zip(m20, sd)]
     bw = [None if m in (None, 0) else (u - lo) / m for m, u, lo in zip(m20, bbu, bbl)]
+    e12, e26 = ema(c, 12), ema(c, 26)
+    macd = [None if a is None or b is None else a - b for a, b in zip(e12, e26)]
+    sig = ema([m for m in macd if m is not None], 9)
+    macds = [None] * (len(macd) - len(sig)) + sig
+    ct, cb, cg = ichimoku_cloud(bars)
     return {
         "bars": bars, "c": c, "h": h, "l": l, "v": v,
         "bbu": bbu, "bbl": bbl, "bw": bw, "sma40": sma(c, 40), "vol50": sma(v, 50),
@@ -88,6 +158,9 @@ def prepare(bars):
         "atr20": atr(bars, 20), "adr20": adr_pct(bars, 20), "vol20": sma(v, 20),
         "hh20": prior_max(h, 20), "hh55": prior_max(h, 55),
         "ll10": prior_min(l, 10), "ll20": prior_min(l, 20),
+        "sma100": sma(c, 100), "sma150": sma(c, 150), "ema10": ema(c, 10), "ema30": ema(c, 30), "ema50": ema(c, 50),
+        "hma30": hma(c, 30), "rsi14": rsi(c, 14), "rsi2": rsi(c, 2), "cci100": cci(bars, 100),
+        "macd": macd, "macds": macds, "cloud_top": ct, "cloud_bot": cb, "cloud_green": cg,
     }
 
 
