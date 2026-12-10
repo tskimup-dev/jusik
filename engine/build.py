@@ -287,10 +287,9 @@ def pre_board(stocks, sectors, mkt_ok):
         if not p:
             continue
         kw = s.get("krx_warn")
-        if kw and kw["level"] != "투자주의":
-            s["pre"] = None
-            continue
         sc, why = p["score"], list(p["why"])
+        if kw:
+            why.append(f"⚠ 거래소 {kw['level']}")
         r = hot.get((s["market"], s.get("sector")))
         if r:
             sc += 1
@@ -470,12 +469,12 @@ def combo_scores(stocks, sectors, mkt_ok, sec_rank=None, phase=None):
         if b and rs and rs["up"] > rs["down"]:
             b += 0.5; why_b.append("증권사 목표가 상향 +0.5")
         kw = s.get("krx_warn")
-        if kw and kw["level"] != "투자주의":  # 투자주의(하루짜리)는 표시만
-            b = 0; gate.append(f"거래소 {kw['level']}"); codes.append("krx")
+        if kw:  # 거래소 경고·위험도 추천에 포함 (표시만)
+            why_b.append(f"⚠ 거래소 {kw['level']} — 변동성·거래 제한 주의")
         vs = s["virt"]["score"]
         if vs >= 2 and b:
             b -= vs / 2; why_b.append(f"매도 규칙 {vs:g}점 겹침 −{vs / 2:g}")
-        ok = bool(fam) and b > 0 and money >= need and not (z and z["zone"] == "하위" and ph != "방어") and not (kw and kw["level"] != "투자주의")
+        ok = bool(fam) and b > 0 and money >= need and not (z and z["zone"] == "하위" and ph != "방어")
         why_s = []
         sc = s["virt"]["score"]
         if sc:
