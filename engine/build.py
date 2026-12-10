@@ -371,12 +371,15 @@ def main():
             errors.append(f"지수 구성 종목: {e}")
     elif demo:
         idx_groups = {"코스피200": [{"code": f"U{k:05d}", "name": f"데모대형{k}", "market": "KR", "metric": ""} for k in range(6)],
-                      "S&P500": [{"code": f"DUS{k}", "name": f"Demo SP{k}", "market": "US", "metric": ""} for k in range(4)]}
+                      "S&P500": [{"code": f"DUS{k}", "name": f"Demo SP{k}", "market": "US", "metric": ""} for k in range(4)],
+                      "코스닥 전체": [{"code": f"S{k:05d}", "name": f"데모소형{k}", "market": "KR", "metric": ""} for k in range(30)]}
     for grp, lst in idx_groups.items():
+        scan = grp in universe.SCAN_GROUPS
         for it in lst:
-            tags.setdefault(it["code"], []).append([grp, ""])
+            if not scan:
+                tags.setdefault(it["code"], []).append([grp, ""])
             if it["code"] not in seen:
-                items.append({"code": it["code"], "name": it["name"], "market": it["market"], "_u": True})
+                items.append({"code": it["code"], "name": it["name"], "market": it["market"], "_u": True, "_scan": scan})
                 seen.add(it["code"])
     sec_map = {}
     for grp, lst in idx_groups.items():
@@ -385,8 +388,8 @@ def main():
                 sec_map[it["code"]] = (it["sector"], it.get("industry", ""))
     if not demo:
         try:
-            kr_codes = sorted({x["code"] for x in items + [y for lst in idx_groups.values() for y in lst]
-                               if x.get("market", "KR") == "KR" and re.fullmatch(r"\d{6}", str(x["code"]))})
+            kr_codes = sorted({x["code"] for x in items if not x.get("_scan")
+                               and x.get("market", "KR") == "KR" and re.fullmatch(r"\d{6}", str(x["code"]))})
             for code, v in universe.kr_sectors(print, kr_codes).items():
                 sec_map.setdefault(code, v)
         except Exception as e:  # noqa: BLE001
@@ -408,9 +411,11 @@ def main():
     closes = {}  # 추천 기록 추적용: 종목별 최근 40일 종가
     sim = {"trades": {}, "px": {}}
     why_codes = {}
+    n_scan = n_scan_kept = 0
     for n, it in enumerate(items):
         mkt = it.get("market", "KR")
         light = bool(it.get("_u"))
+        scan = bool(it.get("_scan"))
         try:
             if demo:
                 bars, src = data.demo_daily(n + 1, count, 50000 if mkt == "KR" else 150), "demo"
@@ -427,6 +432,14 @@ def main():
             flow = None
             tg = tags.get(it["code"], [])
             res = analyze(it, B, pf, None, mkt_ok.get(mkt, True), tg) if light else None
+            if scan:
+                n_scan += 1
+                good = [g for g in res["signals"] if g["grade"] in ("A", "B")]
+                if not good and len({g["fam"] for g in res["signals"]}) < 2:
+                    if not demo:
+                        time.sleep(0.1)
+                    continue  # 전체 훑기: A·B급 신호(또는 2갈래 이상 동시 신호)가 없으면 저장하지 않음 (용량·시간 절약)
+                n_scan_kept += 1
             if mkt == "KR" and (not light or res["signals"]):
                 try:
                     flow = data.demo_flow(n) if demo else data.kr_flow(it["code"], 20)
@@ -489,6 +502,8 @@ def main():
         if not demo:
             time.sleep(0.1 if light else 0.4)
 
+    if n_scan:
+        print(f"[전체] 훑은 종목 {n_scan}개 중 신호 있는 {n_scan_kept}개만 저장")
     summary = {}
     for s in ALL:
         trs = bt_all[s.key]

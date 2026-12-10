@@ -1201,14 +1201,18 @@ def _lead_macd(B):
     vals = [v for v in m if v is not None]
     s = zl(vals, 9)
     s = [None] * (len(m) - len(s)) + s
-    st = [None] * len(m)
+    import bisect
+    st, win, q = [None] * len(m), [], []
     for i, v in enumerate(m):
         if v is None:
             continue
-        w = [x for x in m[max(0, i - 499):i + 1] if x is not None]
-        if len(w) < 120:
-            continue
-        st[i] = (sum(1 for x in w if x <= v) / len(w)) * 200 - 100
+        bisect.insort(win, v)
+        q.append(v)
+        if len(q) > 500:
+            old = q.pop(0)
+            del win[bisect.bisect_left(win, old)]
+        if len(win) >= 120:
+            st[i] = bisect.bisect_right(win, v) / len(win) * 200 - 100
     return m, s, st
 
 

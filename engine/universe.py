@@ -281,7 +281,42 @@ def index_members(cfg, log):
     for k in ("코스피200", "코스닥150"):
         if k in res:
             log(f"[지수] {k}: 네이버 시총 상위(근사) {len(res[k])}개")
+    # 국내 전체 훑기: 코스피·코스닥 보통주 전부 (ETF·ETN·스팩·우선주 제외) — 신호 난 종목만 사이트에 남김
+    if cfg.get("kr_all", True):
+        for mk, label, pages in (("KOSPI", "코스피 전체", 15), ("KOSDAQ", "코스닥 전체", 25)):
+            lst = []
+            for pg in range(1, pages + 1):
+                got = _one(f"https://m.stock.naver.com/api/stocks/marketValue/{mk}?page={pg}&pageSize=100", "KR")
+                if not got:
+                    break
+                lst += got
+            lst = [x for x in lst if is_common_kr(x["name"])]
+            res[label] = lst
+            log(f"[전체] {label}: 보통주 {len(lst)}개")
+    # 미국 중형주: S&P 400 (대형주 S&P500·나스닥100과 함께)
+    if cfg.get("sp400", True):
+        try:
+            syms = _wiki_symbols("https://en.wikipedia.org/wiki/List_of_S%26P_400_companies", ("Symbol", "Ticker"))
+            res["S&P400"] = [{"code": c, "name": n, "market": "US", "metric": "", "sector": GICS_KO.get(sc, sc), "industry": sb}
+                             for c, n, sc, sb in syms]
+        except Exception as e:  # noqa: BLE001
+            log(f"[지수] S&P400 실패: {e}")
+        log(f"[지수] S&P400: 위키백과 {len(res.get('S&P400', []))}개")
     return res
+
+
+SCAN_GROUPS = ("코스피 전체", "코스닥 전체", "S&P400")  # 훑기만 하고 신호가 있을 때만 남기는 그룹
+_NOT_COMMON = ("ETF", "ETN", "KODEX", "TIGER", "ACE ", "SOL ", "RISE ", "KBSTAR", "HANARO", "ARIRANG", "PLUS ", "KIWOOM", "스팩", "기업인수목적")
+
+
+def is_common_kr(name):
+    """보통주만: 우선주(…우, …우B, …(전환)), 스팩, ETF·ETN 제외"""
+    n = name.strip()
+    if any(w in n.upper() for w in _NOT_COMMON) or "스팩" in n:
+        return False
+    if n.endswith("대우"):
+        return True
+    return not re.search(r"(\d?우[A-Z]?|\(전환\))$", n)
 
 
 GICS_KO = {"Information Technology": "정보기술", "Health Care": "헬스케어", "Financials": "금융",
