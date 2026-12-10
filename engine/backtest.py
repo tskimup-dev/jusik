@@ -10,7 +10,8 @@ def run(B, strat, cost_pct=0.25, start=210):
         if not sig:
             i += 1
             continue
-        entry = B["c"][i] if strat.entry_close else bars[i + 1]["o"]
+        close = sig.get("close", strat.entry_close)
+        entry = B["c"][i] if close else bars[i + 1]["o"]
         if sig.get("buy_k"):  # 변동성 돌파: 다음 날 시가 + K를 뚫어야 체결
             entry = bars[i + 1]["o"] + sig["buy_k"]
             if bars[i + 1]["h"] < entry:
@@ -25,7 +26,7 @@ def run(B, strat, cost_pct=0.25, start=210):
         if tgt is not None:  # 목표가는 신호일 종가 기준 손익비를 실제 진입가에 다시 적용
             rr = (tgt - B["c"][i]) / (B["c"][i] - sig["stop"]) if B["c"][i] > sig["stop"] else 1.5
             tgt = entry + rr * r0
-        tr = {"entry": entry, "stop": sig["stop"], "target": tgt, "r0": r0, "in_idx": i if strat.entry_close else i + 1, "parts": [], "half_px": sig.get("half"),
+        tr = {"entry": entry, "stop": sig["stop"], "target": tgt, "r0": r0, "in_idx": i if close else i + 1, "parts": [], "half_px": sig.get("half_px"), "sub": sig.get("sub"),
               "exit5": sig.get("exit5", False), "t2": sig.get("target2")}
         reg = regime(B, i)
         above200 = B["sma200"][i] is not None and B["c"][i] > B["sma200"][i]

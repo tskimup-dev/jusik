@@ -10,6 +10,10 @@ STRAT_EXITS = {
     "jhlee": ["sma20", "dd10"], "ob": ["be", "ll10"], "volmfi": ["mfidiv", "vclimax", "voldiv"], "candle": ["be"],
     "livermore": ["voldiv", "vclimax"],
 }
+# 12개 매매법(묶음) 키 → 변형들의 청산 점검 합집합
+from strategies import ALL as _GROUPS  # noqa: E402
+for _g in _GROUPS:
+    STRAT_EXITS.setdefault(_g.key, sorted({k for m in getattr(_g, "members", []) for k in STRAT_EXITS.get(m.key, [])}))
 
 
 def _r(x, mkt):
@@ -183,10 +187,11 @@ def analyze(item, B, pf, flow, mkt_ok, tags=()):
         sg = {"key": s.key, "short": s.short, "name": s.name, "note": x["note"], "grade": g, "reasons": reasons,
               "entry": _r(entry, mkt), "stop": _r(x["stop"], mkt), "target": _r(x["target"], mkt), "rr": rr,
               "stop_pct": round((entry - x["stop"]) / entry * 100, 2), "qty": qty, "risk_amt": risk_amt,
-              "chase": x.get("chase"), "fam": s.fam(), "fit": s.fit, "fit_why": s.fit_why, "buy_k": _r(x.get("buy_k"), mkt), "half": x.get("half", False), "target2": _r(x.get("target2"), mkt)}
-        if s.entry_close and mkt == "US":
+              "chase": x.get("chase"), "fam": s.fam(), "fit": x.get("fit", s.fit), "fit_why": x.get("fit_why", s.fit_why),
+              "sub": x.get("sub", s.key), "sub_name": x.get("sub_name", s.short), "buy_k": _r(x.get("buy_k"), mkt), "half": x.get("half", False), "target2": _r(x.get("target2"), mkt)}
+        if x.get("close", s.entry_close) and mkt == "US":
             sg["fit"], sg["fit_why"] = "hard", "미장 종가는 한국 시간 새벽 6시 — 종가 매수는 직장인이 하기 어려움"
-        sg["plan"] = order_plan(sg, s.key, mkt, None)
+        sg["plan"] = order_plan(sg, x.get("sub", s.key), mkt, None)
         sigs.append(sg)
     sigs.sort(key=lambda s: s["grade"])
     n = 130
@@ -327,5 +332,7 @@ def order_plan(sig, strat_key, mkt, cb):
 def strategy_catalog():
     from strategies import PRINCIPLES
     return {"strategies": [{"key": s.key, "short": s.short, "name": s.name, "rules": s.rules,
+                            "members": [[m.short, m.name, m.fit] for m in getattr(s, "members", [])],
                             "videos": s.videos, "trend": s.trend, "fam": s.fam(), "fit": s.fit, "fit_why": s.fit_why} for s in ALL],
-            "principles": PRINCIPLES, "exits": STRAT_EXITS, "by_key": list(BY_KEY)}
+            "principles": PRINCIPLES, "exits": STRAT_EXITS, "by_key": list(BY_KEY),
+            "alias": {m.key: g.key for g in ALL for m in getattr(g, "members", [])}}

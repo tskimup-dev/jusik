@@ -224,7 +224,7 @@ const starBtn=s=>`<button class="star ${fav.has(s.code)?"on":""}" data-fav="${es
 const fmt=(v,m)=>v==null?"-":(m==="KR"?Math.round(v).toLocaleString("ko-KR")+"원":"$"+Number(v).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2}));
 const pct=v=>v==null?"-":`<span class="${v>0?"up":v<0?"down":""}">${v>0?"+":""}${Number(v).toFixed(2)}%</span>`;
 const ymd=d=>/^\d{8}$/.test(d)?`${d.slice(0,4)}.${d.slice(4,6)}.${d.slice(6)}`:d;
-const strat=k=>(D.catalog.strategies.find(s=>s.key===k)||{short:k||"-"});
+const strat=k=>(D.catalog.strategies.find(s=>s.key===k)||D.catalog.strategies.find(s=>s.key===(D.catalog.alias||{})[k])||{short:k||"-"});
 
 /* ── 차트 (SVG 캔들) ── */
 function chart(st,{h=220,n=90,levels=[],box=null}={}){
@@ -579,12 +579,12 @@ ${tb("all","전체")}<h2>진입 시 장세별 <span class="cnt">돈타쿠 규칙
 }
 
 /* ── 탭: 규칙 ── */
-const FAMT={brk:["1. 돌파 — 신고가·박스·수축 돌파","고점이나 박스 위로 힘 있게 올라설 때 사고, 추세가 꺾이면(신저가·이평 이탈) 판다. 터틀·오닐·쿨라매기·리버모어·볼린저 수축·임마누엘"],
- trend:["2. 이동평균선 추세 눌림","이평선이 정배열·상승 중인 종목이 이평선(7·15·20일, 중간선)까지 눌렸다 반등할 때. 20일선 변곡·골든크로스·이평 대순환·이종호·공돌"],
- dry:["3. 거래량 터진 뒤 마른 눌림","큰 거래량 장대양봉(세력 진입) 뒤 거래량이 마르며 쉬는 음봉·횡보에서 산다. 강창권·김영준·유목민·슈퍼트레이더 거래량"],
- zone:["4. 지지 구간 되돌림","박스 하단·오더블록·매물대·스윕 저점처럼 주문이 몰렸던 가격대로 돌아올 때, 또는 지지가 깨진 뒤 버틸 때. 패트릭·쉽알남·스마트머니·ICT·제시모어"],
- rev:["5. 반전 캔들·거래량 신호","캔들 모양(인사이드바·모닝스타·적삼병 등)과 거래량·MFI 다이버전스, 볼린저 쌍바닥으로 힘의 방향이 바뀌는 순간"],
- short:["6. 초단기 — 종가배팅·변동성 돌파","장 막판에 사서 다음 날 팔거나, 시가+변동폭 돌파에 사서 다음 날 시가에 판다"]};
+const FAMT={brk:["1. 돌파","고점·박스 위로 힘 있게 올라설 때 사고, 추세가 꺾이면 판다 — 신고가 돌파 · 수렴 돌파"],
+ trend:["2. 추세","추세가 시작되거나 살아 있는 종목을 산다 — 추세 전환 · 추세 눌림 · 모멘텀 지표"],
+ dry:["3. 거래량 마른 눌림","큰 거래량 장대양봉 뒤 거래량이 마르며 쉬는 자리"],
+ zone:["4. 지지 구역","주문이 몰렸던 가격대로 돌아올 때 — 박스·매물대 · 오더블록"],
+ rev:["5. 반전","상승 추세 속 과매도, 캔들·거래량으로 힘의 방향이 바뀌는 순간 — 과매도 반등 · 캔들·거래량 반전"],
+ short:["6. 초단기","장 막판에 사서 다음 날 팔거나, 시가+변동폭 돌파 — 종가배팅 · 변동성 돌파"]};
 const GR={A:0,B:1,C:2};
 /* 모든 점수를 5점 만점(소수 첫째 자리)으로: 섹터 100점→÷20, 매도 점수 5점 이상=5.0, 종합 매수 12점 이상=5.0, 종합 매도 6점 이상=5.0 */
 const CAP={sec:100,v:5,b:12,cs:6};
@@ -606,16 +606,16 @@ function renderRules(){
 <h2>규칙이 가장 강하게 가리키는 종목</h2><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(420px,1fr))">
 <div class="card"><b>매수 쪽</b> <span class="muted">여러 매매법이 동시에 가리키는 순 → 등급순</span>${buyTop.length?`<div class="sl-list" style="margin-top:8px">${buyTop.map(s=>`<div class="sl-row" data-c="${esc(s.code)}"><div class="row"><span>${ctry(s)}<b>${esc(s.name)}</b></span>${s.buy_level==="강한 매수"?'<span class="lvl buy">강한 매수</span>':""}</div><div class="rules-chips" style="margin-bottom:0">${s.signals.map(g=>`<span class="tag"><span class="g ${g.grade}" style="width:16px;height:16px;font-size:10px;vertical-align:-3px">${g.grade}</span> ${esc(g.short)}${g.fit==="hard"?" · 어려움":""}</span>`).join("")}</div></div>`).join("")}</div>`:`<div class="empty">지금 매수 규칙이 충족된 종목이 없어요</div>`}</div>
 <div class="card"><b>매도 쪽</b> <span class="muted">모든 종목을 갖고 있다고 보고, 걸린 매도 규칙 점수순</span>${sellTop.length?`<div class="sl-list" style="margin-top:8px">${sellTop.map(s=>`<div class="sl-row" data-c="${esc(s.code)}"><div class="row"><span>${ctry(s)}<b>${esc(s.name)}</b></span><span class="lvl sell">${esc(s.virt.level)} ${p5(s.virt.score,"v")}</span></div><div class="rules-chips" style="margin-bottom:0">${s.virt.items.filter(i=>i.hit).map(i=>`<span class="tag">${esc(i.rule)}</span>`).join("")}</div></div>`).join("")}</div>`:`<div class="empty">강한 매도 종목이 없어요</div>`}</div></div>
-<h2>매수 전략 <span class="cnt">${fams.length}개 매매법 · 전략 ${D.catalog.strategies.length}개</span></h2>
-<div class="note">비슷한 생각의 전략을 <b>매매법 6개 묶음</b>으로 합쳤어요. 묶음 안의 전략들은 같은 생각의 변형이라, 여러 개가 동시에 떠도 '동시 신호'는 묶음당 1개로만 셉니다. 전략마다 <span class="tag okfit">바로 적용</span>(종가 판단 + 예약·감시주문, 5천만원 미만 직장인 기준) / <span class="tag hard">적용 어려움</span>(장중 대응·큰 자금 필요) 표시 — 바로 적용 ${D.catalog.strategies.filter(c=>c.fit==="ok").length}개, 어려움 ${D.catalog.strategies.filter(c=>c.fit!=="ok").length}개. 전략 이름을 누르면 규칙이 펼쳐져요.</div>`;
+<h2>매수 전략 <span class="cnt">${fams.length}갈래 · 매매법 ${D.catalog.strategies.length}개</span></h2>
+<div class="note">영상 60여 개에서 나온 전략 34개를 같은 생각끼리 <b>매매법 12개</b>로 합치고, 다시 <b>6갈래</b>로 묶었어요. 매매법마다 규칙은 5~6줄, 신호는 그 안의 변형(예: 신고가 돌파 안의 터틀·오닐·피봇) 중 먼저 맞는 것 1개로 나오고 청산도 그 변형 규칙을 따라요. 같은 갈래의 신호는 '동시 신호'에서 1개로 셉니다. <span class="tag okfit">바로 적용</span>(종가 판단 + 예약주문) / <span class="tag hard">적용 어려움</span>(장중 대응 필요). 이름을 누르면 규칙이 펼쳐져요.</div>`;
   h+=fams.map(f=>{const keys=f.list.map(c=>c.key);
     const hits=L.flatMap(s=>s.signals.filter(g=>keys.includes(g.key)).map(g=>({s,g}))).sort((a,b)=>(GR[a.g.grade]-GR[b.g.grade])||((b.s.buy_level==="강한 매수")-(a.s.buy_level==="강한 매수")));
     const seen=new Set(),uniq=hits.filter(x=>!seen.has(x.s.code)&&seen.add(x.s.code));
     const fm=FAMT[f.fam]||[f.list[0].name,""];
     const mem=f.list.slice().sort((a,b)=>(a.fit==="hard")-(b.fit==="hard"));
-    return `<div class="card strat"><div class="row"><b style="font-size:16px">${esc(fm[0])}</b><span class="muted" style="font-size:12px">전략 ${f.list.length}개 · 지금 신호 ${uniq.length}종목</span></div>${fm[1]?`<div class="reason">${esc(fm[1])}</div>`:""}
+    return `<div class="card strat"><div class="row"><b style="font-size:16px">${esc(fm[0])}</b><span class="muted" style="font-size:12px">매매법 ${f.list.length}개 · 지금 신호 ${uniq.length}종목</span></div>${fm[1]?`<div class="reason">${esc(fm[1])}</div>`:""}
 ${mem.map(c=>{const n=L.filter(s=>s.signals.some(g=>g.key===c.key)).length;return `<details class="mem"><summary><b>${esc(c.name)}</b> ${c.fit==="ok"?'<span class="tag okfit">바로 적용</span>':'<span class="tag hard">적용 어려움</span>'} ${c.trend?"":'<span class="tag">역추세 → C급</span>'} <span class="muted" style="font-size:12px">신호 ${n}</span></summary>
-<div class="reason" style="${c.fit==="hard"?"color:#c2410c":""}">${esc(c.fit_why)}</div>${v(c.videos)}<ol>${c.rules.map(r=>`<li>${esc(r)}</li>`).join("")}</ol><div>${btLine([c.key])}</div></details>`}).join("")}
+<div class="reason" style="${c.fit==="hard"?"color:#c2410c":""}">${esc(c.fit_why)}</div>${c.members&&c.members.length>1?`<div class="muted" style="font-size:12px;margin:4px 0">합친 전략: ${c.members.map(m=>esc(m[0])+(m[2]==="hard"?"(어려움)":"")).join(" · ")}</div>`:""}${v(c.videos)}<ol>${c.rules.map(r=>`<li>${esc(r)}</li>`).join("")}</ol><div>${btLine([c.key])}</div></details>`}).join("")}
 <div class="picks"><span class="muted">지금 이 묶음이 가리키는 종목 ${uniq.length}개${uniq.length>12?" (상위 12)":""}:</span> ${uniq.length?uniq.slice(0,12).map(x=>pick(x.s,x.g.grade+(x.g.fit==="hard"?"·어려움":""),"g"+x.g.grade)).join(""):'<span class="muted">없음</span>'}</div></div>`}).join("");
   // 매도 규칙별
   const rules={};L.forEach(s=>(s.virt?.items||[]).forEach(it=>{if(!it.hit)return;(rules[it.key]=rules[it.key]||{rule:it.rule,src:it.src,list:[]}).list.push(s)}));
