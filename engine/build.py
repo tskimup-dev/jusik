@@ -434,6 +434,7 @@ def main():
             res = analyze(it, B, pf, None, mkt_ok.get(mkt, True), tg) if light else None
             if scan:
                 n_scan += 1
+                closes[it["code"]] = [(b["d"], round(b["c"], 4)) for b in B["bars"][-40:]]  # 예전 추천 종목은 빠져도 성과 추적
                 good = [g for g in res["signals"] if g["grade"] in ("A", "B")]
                 if not good and len({g["fam"] for g in res["signals"]}) < 2:
                     if not demo:
