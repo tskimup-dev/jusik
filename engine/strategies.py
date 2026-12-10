@@ -1684,6 +1684,54 @@ class RsiMfiBottom(Strategy):
         return _stop_target_exit(B, j, tr)
 
 
+class KChikou(Strategy):
+    fit_why = "일봉 종가 판단 → 다음 날 지정가"
+    key, short = "kchikou", "케이 후행스팬"
+    name = "케이 일목: 후행스팬 돌파 + 구름 위 + 모멘텀"
+    videos = [("케이 · 일목 후행스팬과 구름대", YT + "u-d-Wp7N9hA")]
+    rules = ["전환선·기준선 교차는 쓰지 않는다 — 후행스팬과 구름만",
+             "후행스팬(지금 종가 vs 26봉 전 가격)이 캔들을 위로 뚫고 머리(최근 3봉)가 위로 + 가격이 구름 위 + 모멘텀 빠른선이 느린선 위 → 종가 매수",
+             "손절 = 직전 저점(최근 5일), 청산 = 모멘텀 엇갈림 또는 후행스팬이 캔들 아래로 (먼저 오는 것)",
+             "구름이 얇아 들락날락하거나 두꺼운 구름 안이면 횡보 → 쉼"]
+    entry_close = True
+
+    def _mom(self, B):
+        from ind import ema
+        c = B["c"]
+        r = [None if k < 26 else (c[k] / c[k - 26] - 1) * 100 for k in range(len(c))]
+        vals = [x for x in r if x is not None]
+        f, sl = ema(vals, 5), ema(vals, 15)
+        pad = len(r) - len(vals)
+        return [None] * pad + f, [None] * pad + sl
+
+    def entry(self, B, i):
+        c, t, bot = B["c"], B["cloud_top"], B["cloud_bot"]
+        if i < 90 or None in (t[i], bot[i]):
+            return None
+        f, sl = _cached(B, "_kmom", lambda: self._mom(B))
+        if None in (f[i], sl[i]):
+            return None
+        up_now = c[i] > max(B["h"][i - 26], c[i - 26])
+        up_before = c[i - 1] > max(B["h"][i - 27], c[i - 27])
+        head_up = c[i] > c[i - 3]
+        thick = (t[i] - bot[i]) / c[i]
+        if not (up_now and not up_before and head_up and c[i] > t[i] and f[i] > sl[i] and thick > 0.01):
+            return None
+        stop = min(B["l"][i - 4:i + 1]) * 0.995
+        return {"stop": stop, "target": None, "note": "후행스팬이 캔들 위로 + 구름 위 + 모멘텀 상승"} if c[i] > stop else None
+
+    def update(self, B, j, tr):
+        r = _stop_target_exit(B, j, tr)
+        if r:
+            return r
+        _half_at(B, j, tr, tr["entry"] + 2 * tr["r0"])
+        f, sl = B["_kmom"]
+        c = B["c"]
+        if j > tr["in_idx"] and ((f[j] is not None and sl[j] is not None and f[j] < sl[j]) or c[j] < c[j - 26]):
+            return (c[j], "모멘텀 엇갈림·후행스팬 하향")
+        return None
+
+
 # ── 7차 정리: 전략 34개 → 매매법 12개 (같은 생각끼리 합침, 신호 판단 코드는 그대로 '변형'으로 씀) ──
 class Group(Strategy):
     """같은 생각의 전략 여러 개를 하나로: 변형 중 먼저 맞는 신호 1개를 쓰고, 청산은 그 변형의 규칙대로"""
@@ -1722,7 +1770,7 @@ MEMBERS = [Turtle20(), Turtle55(), MACross(), Qullamaggie(), PatrickBox(), ICTSw
            MA20Turn(), Kojiro(), Livermore(), ONeilBase(), BollingerW(), BollingerSqueeze(), Emmanuel(), KimNewHigh(), CloseBet(),
            LarryVB(), OrderBlock(), SMCZone(), GoldenMid(), EnvelopePull(), SupportBreakHold(), DryPullback(), CandleSetup(), LeeTrend(),
            VolumeMFI(), TylerPivot(), RaschkeMACD(), CCI100(), CloudBounce(), StochPull(), HeikinPull(), LeadMACD(), ConnorsRSI2(),
-           NamFirstBar(), CameronPull(), BNFGap(), FourCheck(), Wave120(), RsiMfiBottom()]
+           NamFirstBar(), CameronPull(), BNFGap(), FourCheck(), Wave120(), RsiMfiBottom(), KChikou()]
 SUB = {m.key: m for m in MEMBERS}
 _m = lambda *ks: [SUB[k] for k in ks]  # noqa: E731
 
@@ -1755,7 +1803,7 @@ ALL = [
            "횡보장에선 가짜 크로스가 반복 — 거래 적은 종목·급등 테마주 제외",
            "4중 확인: 200일선 위 + 10/20 골든크로스 + MACD 히스토그램 양 + RSI 70 미만이 모두 맞을 때만, 전환 신호 뒤에도 100일 지수이평 위인지 한 번 더"], trend=True),
     Group("trendpull", "추세 눌림", "살아 있는 추세의 눌림 매수 (이종호 · 공돌 엔벨로프 · 하이킨아시 · 일목 구름)",
-          _m("jhlee", "wave120", "heikin", "cloud", "envpull"),
+          _m("jhlee", "wave120", "heikin", "cloud", "kchikou", "envpull"),
           ["추세가 살아 있는 종목만: 60·120일선 정배열, 20일 지수이평 상승, 초록 구름 위",
            "눌림 자리: 20일 지수이평·15일선·구름 상단, 또는 고점에서 평소 변동폭만큼 빠진 곳",
            "매수: 그 자리의 반등 양봉(하이킨아시 색 전환·구름 위 마감) 종가, 또는 '캔들 저가와 15일선이 만날 가격'에 자동감시 매수",
@@ -1763,7 +1811,8 @@ ALL = [
            "익절: 2R에서 절반(또는 +3·5·9% 분할), 나머지는 종가가 20일 지수이평 아래·구름 안 3일이면 정리",
            "대형주·주도주 위주, 돌파 추격은 하지 않는다",
            "120일선 파동: 120일선 위 상승 종목이 120일선·과거 저항대까지 눌려 양봉으로 버티면 매수(분할 2회까지), 목표 = 전고점",
-           "방향 → 자리 → 되돌림 → 확정 캔들(장악형) 순서. 주봉·일봉 방향이 같을 때만 (알렉스·스틴스)"]),
+           "방향 → 자리 → 되돌림 → 확정 캔들(장악형) 순서. 주봉·일봉 방향이 같을 때만 (알렉스·스틴스)",
+           "케이 일목: 후행스팬이 26봉 전 캔들을 위로 뚫고 머리가 위 + 구름 위 + 모멘텀 상승이면 매수, 후행스팬이 캔들 쪽으로 꺾이면 정리. 구름 얇게 들락날락하면 쉼"]),
     Group("momentum", "모멘텀 지표", "지표가 방향을 바꾸는 날 (라쉬케 MACD+RSI · 베른트 선행 MACD · 라잔 CCI)",
           _m("raschke", "leadmacd", "cci100"),
           ["지표는 '선을 넘는 날'만 본다 — 0선·기준선을 넘을 때가 신호",
