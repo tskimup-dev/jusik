@@ -729,14 +729,18 @@ def main():
                 s["buy_level"], s["buy_ok"] = "", ""
         if s["code"] in research:
             s["research"] = research[s["code"]]
-    smart = set()
-    if not demo:
-        for sosok in ("0", "1"):
-            for inv in ("9000", "1000"):
-                try:
-                    smart |= {x[1] for x in data.foreign_top(sosok, "buy", 50, inv)}
-                except Exception as e:  # noqa: BLE001
-                    errors.append(f"수급 상위({sosok}/{inv}): {e}")
+    # 외국인+기관 순매수 상위: 네이버 순위표(sise_deal_rank)가 막혀서(410) 종목별 수급으로 직접 계산
+    #   최근 5일 (외국인+기관) 순매수 금액 상위 50개 (국장)
+    net5 = []
+    for st in stocks:
+        fl = st.get("flow")
+        if st["market"] == "KR" and fl and fl.get("days"):
+            amt = sum(d[1] + d[2] for d in fl["days"][:5]) * (st.get("price") or 0)
+            if amt > 0:
+                net5.append((amt, st["code"]))
+    net5.sort(reverse=True)
+    smart = {c for _, c in net5[:50]}
+    print(f"[수급] 외국인+기관 5일 순매수 상위 {len(smart)}개 (종목별 수급 {len(net5)}개 중)")
     money_scores(stocks, pools, smart)
     sec_rank = sector_strength(stocks)
     phase = market_phase()
