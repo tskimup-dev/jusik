@@ -376,7 +376,7 @@ function filings(s){const f=s.filings;if(!f)return"";
   return `<h2>최근 공시 <span class="cnt">${esc(f.src)}${f.form4_30d!=null?` · 30일 내부자 거래 신고 ${f.form4_30d}건`:""}</span></h2>${f.warn?`<div class="note" style="color:var(--up)"><b>⚠ ${esc(f.warn)}</b></div>`:""}
 <div class="tw"><table><thead><tr><th>공시</th><th>날짜</th></tr></thead><tbody>${f.items.map(x=>`<tr><td style="white-space:normal;text-align:left"><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.form)}</a></td><td>${esc(x.date)}</td></tr>`).join("")||'<tr><td colspan="2" class="muted">최근 공시 없음</td></tr>'}</tbody></table></div>`}
 function extraInfo(s){let h="";const w=s.krx_warn;
-  if(w)h+=`<div class="reason" style="color:#c2410c"><b>⚠ 한국거래소 ${esc(w.level)}</b> (${esc(w.date)}${w.reason?" · "+esc(w.reason):""})${w.level==="투자주의"?" — 하루짜리 주의, 매수 점수 −1":" — 매수 추천에서 제외"}</div>`;
+  if(w)h+=`<div class="reason" style="color:#c2410c"><b>⚠ 한국거래소 ${esc(w.level)}</b> (${esc(w.date)}${w.reason?" · "+esc(w.reason):""})${w.level==="투자주의"?" — 하루짜리 주의, 표시만 (점수 영향 없음)":" — 매수 추천에서 제외"}</div>`;
   const r=s.research;if(r&&r.items.length){const x=r.items[0];h+=`<div class="reason">증권사 리포트 최근 ${r.n}건${r.up?` · 목표가 상향 ${r.up}`:""}${r.down?` · 하향 ${r.down}`:""} — ${esc(x.date)} ${esc(x.broker)} "${esc(x.title)}"${x.tp?` 목표 ${fmt(x.tp,"KR")}`:""}</div>`}
   return h}
 function researchList(s){const r=s.research;if(!r)return"";

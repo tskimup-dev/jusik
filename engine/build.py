@@ -301,9 +301,7 @@ def combo_scores(stocks, sectors, mkt_ok):
             elif rs and rs["down"] > rs["up"]:
                 b -= 0.5; why_b.append("증권사 목표가 하향 −0.5")
             kw = s.get("krx_warn")
-            if kw and kw["level"] == "투자주의":
-                b -= 1; why_b.append("거래소 투자주의 −1")
-            elif kw:
+            if kw and kw["level"] != "투자주의":  # 투자주의(하루짜리)는 표시만, 점수 감점 없음
                 b = 0; why_b.append(f"거래소 {kw['level']} → 매수 제외")
             vs = s["virt"]["score"]
             if vs >= 2:
