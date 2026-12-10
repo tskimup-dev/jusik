@@ -234,7 +234,7 @@ def analyze(item, B, pf, flow, mkt_ok, tags=()):
               "entry": _r(entry, mkt), "stop": _r(x["stop"], mkt), "target": _r(x["target"], mkt), "rr": rr,
               "stop_pct": round((entry - x["stop"]) / entry * 100, 2), "qty": qty, "risk_amt": risk_amt,
               "chase": x.get("chase"), "fam": s.fam(), "fit": x.get("fit", s.fit), "fit_why": x.get("fit_why", s.fit_why),
-              "sub": x.get("sub", s.key), "sub_name": x.get("sub_name", s.short), "buy_k": _r(x.get("buy_k"), mkt), "half": x.get("half", False), "target2": _r(x.get("target2"), mkt)}
+              "sub": x.get("sub", s.key), "sub_name": x.get("sub_name", s.short), "kinds": getattr(s, "kinds", ["스윙형"]), "buy_k": _r(x.get("buy_k"), mkt), "half": x.get("half", False), "target2": _r(x.get("target2"), mkt)}
         if x.get("close", s.entry_close) and mkt == "US":
             sg["fit"], sg["fit_why"] = "hard", "미장 종가는 한국 시간 새벽 6시 — 종가 매수는 직장인이 하기 어려움"
         sg["plan"] = order_plan(sg, x.get("sub", s.key), mkt, None)
@@ -380,6 +380,7 @@ def strategy_catalog():
     from strategies import PRINCIPLES
     return {"strategies": [{"key": s.key, "short": s.short, "name": s.name, "rules": s.rules,
                             "members": [[m.short, m.name, m.fit] for m in getattr(s, "members", [])],
+                            "kinds": getattr(s, "kinds", ["스윙형"]),
                             "videos": s.videos, "trend": s.trend, "fam": s.fam(), "fit": s.fit, "fit_why": s.fit_why} for s in ALL],
             "principles": PRINCIPLES, "exits": STRAT_EXITS, "by_key": list(BY_KEY),
             "alias": {m.key: g.key for g in ALL for m in getattr(g, "members", [])}}

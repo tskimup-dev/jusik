@@ -1499,12 +1499,198 @@ class ConnorsRSI2(Strategy):
         return None
 
 
+# ── 8차 영상 (2026-12-10): 단타형·스윙형 변형 ──
+class NamFirstBar(Strategy):
+    fit_why = "일봉 종가 판단(5일선 위 마감 확인) → 종가·NXT 매수, 다음 날 대응은 예약주문"
+    key, short = "namsg", "남석관 첫 장대양봉"
+    name = "남석관 첫 장대양봉 → 5일선 회복 종가 매수"
+    videos = [("주식 비급 · 남석관 단타(시장 스위치)", YT + "uQe4OJGu6-8")]
+    rules = ["약 3개월 옆으로 기던 종목에서 처음 나온 +25%(미장 +15%) 이상 장대양봉, 200일선 위, 거래대금 큰 중심주",
+             "그 뒤 10일 안에 5일선까지 눌렸다가 5일선 위에서 마감한 날 종가 매수 (닿자마자 사면 10번 중 7번 손실)",
+             "상승장: 다음 날 갭에 팔지 않고 종가 20일선 이탈 또는 20거래일에 정리, 손절 −7%",
+             "하락장(코스피 60일선 아래)에는 쉬고 과매도 반등(BNF)으로"]
+    entry_close = True
+
+    def entry(self, B, i):
+        c, h, l, v = B["c"], B["h"], B["l"], B["v"]
+        if i < 260 or None in (B["sma5"][i], B["sma200"][i], B["vol20"][i]):
+            return None
+        big = 1.25 if B.get("mkt", "KR") == "KR" else 1.15
+        k = next((k for k in range(i - 1, i - 11, -1) if c[k - 1] and c[k] / c[k - 1] >= big), None)
+        if k is None or c[k] <= (B["sma200"][k] or 1e18):
+            return None
+        if any(c[j - 1] and c[j] / c[j - 1] >= big for j in range(k - 60, k)):
+            return None  # '첫' 장대양봉만
+        base = c[k - 60:k]
+        if max(base) / min(base) > 1.6:
+            return None  # 석 달 횡보
+        if not (l[i] <= B["sma5"][i] * 1.01 and c[i] > B["sma5"][i] and c[i - 1] >= (B["sma5"][i - 1] or 0) * 0.97):
+            return None
+        if any(l[j] <= (B["sma5"][j] or 0) and c[j] > (B["sma5"][j] or 1e18) for j in range(k + 1, i)):
+            return None  # 첫 번째 5일선 회복만
+        return {"stop": c[i] * 0.93, "target": None, "note": f"{i - k}일 전 첫 장대양봉 +{(c[k] / c[k - 1] - 1) * 100:.0f}% → 5일선 찍고 위에서 마감"}
+
+    def update(self, B, j, tr):
+        r = _stop_target_exit(B, j, tr)
+        if r:
+            return r
+        if j > tr["in_idx"] and B["sma20"][j] and B["c"][j] < B["sma20"][j]:
+            return (B["c"][j], "종가 20일선 이탈")
+        if j - tr["in_idx"] >= 20:
+            return (B["c"][j], "20거래일 정리")
+        return None
+
+
+class CameronPull(Strategy):
+    fit_why = "일봉 종가 판단 → 종가·다음 날 지정가, 손절 = 폭발한 날 저가 감시주문"
+    key, short = "cameron", "카메론 첫 눌림"
+    name = "로스 카메론 '이미 오르는 종목'의 첫 눌림"
+    videos = [("차트 지니어스 · 카메론 눌림목", YT + "XP0BZ2aUepk")]
+    rules = ["하루 +10% 이상 & 거래량 20일 평균의 5배 이상 터진 종목만 (수익의 90%가 여기서)",
+             "바로 쫓지 않고 첫 눌림(음봉 1~2개) 뒤 '앞 캔들 고가를 넘어 마감'한 날 종가 매수",
+             "손절 = 거래량 터진 날의 최저가(꼬리에 털리지 않게) — 손절이 멀면 수량을 줄여 잃는 돈은 같게",
+             "목표 2R, 하루 손실 한도에 닿으면 그날은 끝"]
+    entry_close = True
+
+    def entry(self, B, i):
+        c, h, l, v, o = B["c"], B["h"], B["l"], B["v"], [b["o"] for b in B["bars"]]
+        if i < 60:
+            return None
+        k = next((k for k in range(i - 2, i - 11, -1)
+                  if c[k - 1] and c[k] / c[k - 1] >= 1.10 and B["vol20"][k - 1] and v[k] >= 5 * B["vol20"][k - 1]), None)
+        if k is None:
+            return None
+        if not (c[i - 1] < o[i - 1] and c[i] > h[i - 1] and c[i] > l[k]):
+            return None
+        if any(c[j] > h[j - 1] for j in range(k + 2, i)):
+            return None  # 첫 눌림 뒤 첫 돌파만
+        stop = l[k] * 0.995
+        if (c[i] - stop) / c[i] > 0.25:
+            return None
+        return {"stop": stop, "target": c[i] + 2 * (c[i] - stop), "note": f"{i - k}일 전 +{(c[k] / c[k - 1] - 1) * 100:.0f}%·거래량 {v[k] / B['vol20'][k - 1]:.0f}배 → 첫 눌림 후 전일 고가 돌파"}
+
+    def update(self, B, j, tr):
+        return _stop_target_exit(B, j, tr)
+
+
+class BNFGap(Strategy):
+    fit_why = "일봉 종가 판단, 매도는 25일선 가격 지정가 예약"
+    key, short = "bnf", "BNF 25일선 이격"
+    name = "BNF 25일선 과대 이격 반등 (공포장용)"
+    videos = [("주식 비급 · BNF·김종봉 공포장", YT + "uQe4OJGu6-8")]
+    rules = ["모두가 던져서 25일선보다 20% 이상 아래로 떨어진 종목에서 반등 양봉이 나오면 종가 매수",
+             "25일선에 닿으면 매도 (그 가격에 지정가 예약)", "안전 손절 −8%, 10거래일 안에 못 가면 정리",
+             "코스피가 60일선 아래인 공포장에서 주로 쓰는 매매 — 대형주 위주, 크기는 작게"]
+    entry_close = True
+    trend = False
+
+    def entry(self, B, i):
+        c, o = B["c"], [b["o"] for b in B["bars"]]
+        if i < 40:
+            return None
+        s25 = sum(c[i - 24:i + 1]) / 25
+        if c[i - 1] / s25 - 1 > -0.20 or c[i] <= o[i]:
+            return None
+        return {"stop": c[i] * 0.92, "target": s25, "note": f"25일선 대비 {(c[i - 1] / s25 - 1) * 100:.0f}% → 반등 양봉"}
+
+    def update(self, B, j, tr):
+        r = _stop_target_exit(B, j, tr)
+        if r:
+            return r
+        if j - tr["in_idx"] >= 10:
+            return (B["c"][j], "10거래일 정리")
+        return None
+
+
+class FourCheck(Strategy):
+    fit_why = "일봉 종가 판단 → 다음 날 지정가"
+    key, short = "check4", "4중 확인 교차"
+    name = "200일선 + 10/20 골든크로스 + MACD + RSI 70 미만 (4개 모두)"
+    videos = [("6억 단타 4가지 체크리스트", YT + "r3qDdgPgH7E")]
+    rules = ["① 종가 200일선 위 ② 10일선이 20일선을 위로 교차 ③ MACD 히스토그램 양(+) ④ RSI 70 미만 — 네 개 모두일 때만",
+             "손절 = 최근 10일 저점, 청산 = 종가 20일선 이탈 또는 10/20 데드크로스",
+             "하나라도 찝찝하면 들어가지 않는다"]
+    entry_close = True
+
+    def entry(self, B, i):
+        s10, s20, m, ms, r = B["sma10"], B["sma20"], B["macd"], B["macds"], B["rsi14"]
+        if i < 210 or None in (s10[i], s10[i - 1], s20[i], s20[i - 1], m[i], ms[i], r[i], B["sma200"][i]):
+            return None
+        if not (B["c"][i] > B["sma200"][i] and s10[i - 1] <= s20[i - 1] and s10[i] > s20[i] and m[i] > ms[i] and r[i] < 70):
+            return None
+        stop = min(B["l"][i - 9:i + 1]) * 0.995
+        return {"stop": stop, "target": None, "note": f"10/20 골든크로스 · MACD+ · RSI {r[i]:.0f}"} if B["c"][i] > stop else None
+
+    def update(self, B, j, tr):
+        r = _stop_target_exit(B, j, tr)
+        if r:
+            return r
+        s10, s20 = B["sma10"][j], B["sma20"][j]
+        if j > tr["in_idx"] and s20 and (B["c"][j] < s20 * 0.99 or (s10 and s10 < s20)):
+            return (B["c"][j], "20일선 이탈·데드크로스")
+        return None
+
+
+class Wave120(Strategy):
+    fit_why = "일봉 종가 판단 → 지정가 분할(2회 이내), 목표 = 전고점 지정가"
+    key, short = "wave120", "120일선 파동"
+    name = "120일선 위 상승 파동의 눌림 (지지대 겹침)"
+    videos = [("주식한 아저씨 · 파동 스윙", YT + "s_F5ivQLcGk"), ("스틴스 · 시장 구조 스윙", YT + "BFEYKTV36hg")]
+    rules = ["120일선을 돌파해 오르는 종목, 급등한 날·돌파한 날 추격 금지",
+             "눌림이 120일선(또는 과거 저항대) 근처까지 와서 양봉으로 버틸 때 매수 — 나눠 사도 2번까지",
+             "목표 = 직전 고점(도달하면 하루 이틀 안에 전량), 손절 = 종가가 120일선 3% 아래",
+             "고점·저점이 모두 높아지는 구조일 때만, 저점이 처음 낮아지면 쉬기 (스틴스)"]
+    entry_close = True
+
+    def entry(self, B, i):
+        c, l, h, o = B["c"], B["l"], B["h"], [b["o"] for b in B["bars"]]
+        s = B["sma120"]
+        if i < 140 or None in (s[i], s[i - 20]) or s[i] <= s[i - 20]:
+            return None
+        if not (l[i] <= s[i] * 1.03 and c[i] > s[i] and c[i] > o[i]):
+            return None
+        hi = max(h[i - 60:i])
+        if hi < c[i] * 1.08:
+            return None
+        return {"stop": s[i] * 0.97, "target": hi, "note": f"120일선 지지 양봉 · 목표 전고점 {hi:,.2f}"}
+
+    def update(self, B, j, tr):
+        return _stop_target_exit(B, j, tr)
+
+
+class RsiMfiBottom(Strategy):
+    fit_why = "일봉 종가 판단 → 다음 날 지정가"
+    key, short = "rsimfi", "RSI+MFI 바닥"
+    name = "RSI 침체 + MFI 20 상향 돌파 (자금 유입 바닥)"
+    videos = [("이현우 · 2개의 저점 신호", YT + "i8uWvl6bR2E")]
+    rules = ["RSI(14) 40 이하 침체권에서 MFI(14)가 20을 위로 넘는 날 = 돈이 다시 들어오는 바닥",
+             "가격 저점은 낮아지는데 MFI 저점은 높아지면(다이버전스) 더 좋음",
+             "손절 = 최근 10일 저점, 익절 = 2R 또는 20일선",
+             "200일선 아래 종목이면 작게 (하락 추세의 바닥 잡기는 함정이 많음)"]
+    entry_close = True
+    trend = False
+
+    def entry(self, B, i):
+        r, mf = B["rsi14"], B["mfi"]
+        if i < 60 or None in (r[i], mf[i], mf[i - 1]) or r[i] > 40:
+            return None
+        if not (mf[i - 1] <= 20 < mf[i]):
+            return None
+        stop = min(B["l"][i - 9:i + 1]) * 0.995
+        c = B["c"][i]
+        return {"stop": stop, "target": c + 2 * (c - stop), "note": f"RSI {r[i]:.0f} · MFI {mf[i - 1]:.0f}→{mf[i]:.0f}"} if c > stop else None
+
+    def update(self, B, j, tr):
+        return _stop_target_exit(B, j, tr)
+
+
 # ── 7차 정리: 전략 34개 → 매매법 12개 (같은 생각끼리 합침, 신호 판단 코드는 그대로 '변형'으로 씀) ──
 class Group(Strategy):
     """같은 생각의 전략 여러 개를 하나로: 변형 중 먼저 맞는 신호 1개를 쓰고, 청산은 그 변형의 규칙대로"""
 
-    def __init__(self, key, short, name, members, rules, fit_why="", trend=True):
+    def __init__(self, key, short, name, members, rules, fit_why="", trend=True, kinds=("스윙형",)):
         self.key, self.short, self.name, self.rules, self.trend = key, short, name, rules, trend
+        self.kinds = list(kinds)  # 이 매매법이 맞는 종목 유형 (단타형·스윙형)
         self.members = sorted(members, key=lambda m: m.fit != "ok")  # 바로 적용 가능한 변형 먼저
         self.fit = "ok" if any(m.fit == "ok" for m in members) else "hard"
         self.fit_why = fit_why or self.members[0].fit_why
@@ -1535,7 +1721,8 @@ class Group(Strategy):
 MEMBERS = [Turtle20(), Turtle55(), MACross(), Qullamaggie(), PatrickBox(), ICTSweep(), KangPullback(),
            MA20Turn(), Kojiro(), Livermore(), ONeilBase(), BollingerW(), BollingerSqueeze(), Emmanuel(), KimNewHigh(), CloseBet(),
            LarryVB(), OrderBlock(), SMCZone(), GoldenMid(), EnvelopePull(), SupportBreakHold(), DryPullback(), CandleSetup(), LeeTrend(),
-           VolumeMFI(), TylerPivot(), RaschkeMACD(), CCI100(), CloudBounce(), StochPull(), HeikinPull(), LeadMACD(), ConnorsRSI2()]
+           VolumeMFI(), TylerPivot(), RaschkeMACD(), CCI100(), CloudBounce(), StochPull(), HeikinPull(), LeadMACD(), ConnorsRSI2(),
+           NamFirstBar(), CameronPull(), BNFGap(), FourCheck(), Wave120(), RsiMfiBottom()]
 SUB = {m.key: m for m in MEMBERS}
 _m = lambda *ks: [SUB[k] for k in ks]  # noqa: E731
 
@@ -1547,7 +1734,8 @@ ALL = [
            "돌파 가격보다 5% 넘게 올라가 있으면 추격 금지",
            "손절: 매수가 −2ATR, −8%, 직전 저점 중 가까운 쪽",
            "청산: 종가가 10일 최저가(장기는 20일) 이탈. 3주 안에 +20%면 8주 보유(오닐)",
-           "맞으면 불타기, 틀려도 물타기 금지 (터틀·리버모어)"]),
+           "맞으면 불타기, 틀려도 물타기 금지 (터틀·리버모어)",
+           "단타형 N 패턴: 상승 → 되돌림 → 전고점 재돌파에 매수, 손절 전저점, 익절 1:1~1.5로 짧게"], kinds=("스윙형", "단타형")),
     Group("brksq", "수렴 돌파", "쉬다가 좁아진 뒤 돌파 (쿨라매기 · 볼린저 수축 · 임마누엘 20·200 수렴)",
           _m("qulla", "bbsq", "squeeze200"),
           ["먼저 크게 오른 뒤(3개월 +30%) 또는 200일선 위에서 쉬는 종목",
@@ -1555,23 +1743,27 @@ ALL = [
            "매수: 수렴 고점·볼린저 상단을 종가로, 거래량 늘며 돌파",
            "손절: 돌파한 날 저가(손절폭이 평균 일변동폭보다 크면 패스) 또는 200일선 아래",
            "3~5일 뒤 절반 익절 + 본전 손절, 나머지는 종가 10일선(볼린저는 중심선) 이탈 시 정리",
-           "하락 뒤 첫 반등·이평이 엉킨 횡보장은 거른다"]),
+           "하락 뒤 첫 반등·이평이 엉킨 횡보장은 거른다",
+           "앞에서 같은 모양(꼭대기·바닥 박스)이 같은 방향으로 갔으면 확률↑, 청산은 직전 저점들 아래 종가 (데이브)"]),
     Group("trendturn", "추세 전환", "이평선 추세 전환 (20일선 변곡 · 골든크로스 눌림 · 이평 대순환)",
-          _m("ma20turn", "gcmid", "kojiro", "macross"),
+          _m("ma20turn", "gcmid", "check4", "kojiro", "macross"),
           ["5·20·40(60)일선으로 추세 방향을 본다",
            "신호: 20일선이 아래→위로 꺾임, 또는 5일선이 20일선을 뚫고 20일선이 위를 향하며 거래량 증가(진짜 골든크로스)",
            "크로스에서 바로 사지 말고, 크로스 뒤 고점과 바닥의 중간선까지 눌렸다 반등하는 캔들에서 매수 — 안 내려오면 보낸다 (김진리)",
            "손절: 크로스 전 바닥 아래 또는 −2ATR",
            "청산: 5일선이 20일선 아래 + 20일선 꺾임, 또는 20/60 데드크로스",
-           "횡보장에선 가짜 크로스가 반복 — 거래 적은 종목·급등 테마주 제외"], trend=True),
+           "횡보장에선 가짜 크로스가 반복 — 거래 적은 종목·급등 테마주 제외",
+           "4중 확인: 200일선 위 + 10/20 골든크로스 + MACD 히스토그램 양 + RSI 70 미만이 모두 맞을 때만, 전환 신호 뒤에도 100일 지수이평 위인지 한 번 더"], trend=True),
     Group("trendpull", "추세 눌림", "살아 있는 추세의 눌림 매수 (이종호 · 공돌 엔벨로프 · 하이킨아시 · 일목 구름)",
-          _m("jhlee", "heikin", "cloud", "envpull"),
+          _m("jhlee", "wave120", "heikin", "cloud", "envpull"),
           ["추세가 살아 있는 종목만: 60·120일선 정배열, 20일 지수이평 상승, 초록 구름 위",
            "눌림 자리: 20일 지수이평·15일선·구름 상단, 또는 고점에서 평소 변동폭만큼 빠진 곳",
            "매수: 그 자리의 반등 양봉(하이킨아시 색 전환·구름 위 마감) 종가, 또는 '캔들 저가와 15일선이 만날 가격'에 자동감시 매수",
            "손절: 최근 3~5일 저점 또는 종가 20일선 이탈, 3~5일 안에 반등이 없으면 정리",
            "익절: 2R에서 절반(또는 +3·5·9% 분할), 나머지는 종가가 20일 지수이평 아래·구름 안 3일이면 정리",
-           "대형주·주도주 위주, 돌파 추격은 하지 않는다"]),
+           "대형주·주도주 위주, 돌파 추격은 하지 않는다",
+           "120일선 파동: 120일선 위 상승 종목이 120일선·과거 저항대까지 눌려 양봉으로 버티면 매수(분할 2회까지), 목표 = 전고점",
+           "방향 → 자리 → 되돌림 → 확정 캔들(장악형) 순서. 주봉·일봉 방향이 같을 때만 (알렉스·스틴스)"]),
     Group("momentum", "모멘텀 지표", "지표가 방향을 바꾸는 날 (라쉬케 MACD+RSI · 베른트 선행 MACD · 라잔 CCI)",
           _m("raschke", "leadmacd", "cci100"),
           ["지표는 '선을 넘는 날'만 본다 — 0선·기준선을 넘을 때가 신호",
@@ -1581,13 +1773,15 @@ ALL = [
            "손절: 최근 10일 저점 · 진입 캔들 저가 · −10%",
            "청산: MACD 데드크로스 + RSI 70 아래 / MACD 0선 아래 / 100일선 이탈. RSI 70↑·막대 +90↑로 강하면 하루 더 본다"]),
     Group("dry", "마른 눌림", "거래량 터진 뒤 마른 눌림 (강창권 · 김영준 · 유목민)",
-          _m("drydip", "kang", "kimyj"),
+          _m("drydip", "namsg", "cameron", "kang", "kimyj"),
           ["기준 캔들: 거래량이 평소 2~3배 터진 장대양봉(+7~10%)·신고가 — 이날은 사지 않고 그 저가에 선만 긋는다",
            "매수: 그 뒤 거래량이 절반 이하로 마른 짧은 음봉·조정(2~3일, 4음1양, 2주)이 5일선·20일선 위에서 버틸 때 종가",
            "거래량이 늘어난 음봉은 파는 사람이 몰린 것 → 사지 않음, 양봉 추격 금지",
            "손절: 기준 캔들 저가 또는 종가 20일선 이탈",
            "익절: 종가가 5일선(유목민은 8일선) 아래로 마감하면 정리, 이틀에 50% 급등이면 고점 매도",
-           "기관 순매수가 같이 들어오면 확률↑, 승률은 30%대여도 손실은 작게"]),
+           "기관 순매수가 같이 들어오면 확률↑, 승률은 30%대여도 손실은 작게",
+           "남석관: 석 달 횡보 뒤 '첫' +25% 장대양봉 → 10일 안 5일선 찍고 위에서 마감한 날 종가 (상승장은 20일선 이탈까지 보유)",
+           "카메론: +10%·거래량 5배 날 뒤 첫 눌림 → 앞 캔들 고가 넘는 마감, 손절은 폭발한 날 저가(수량을 줄여 잃는 돈 같게)"], kinds=("단타형", "스윙형")),
     Group("box", "박스·매물대", "박스와 매물대 (패트릭 닐 · 스마트머니 · 제시모어 지지 이탈 버팀)",
           _m("patrick", "smc", "brkhold"),
           ["3번 이상 닿아 확인된 박스·매물대(POC·VAH/VAL)를 지지·저항 '구역'으로 본다",
@@ -1603,37 +1797,43 @@ ALL = [
            "유동성 사냥: 의미 있는 저점을 깨고 내려갔다 종가로 복귀 → 다음 봉 반등 확인 후 매수",
            "손절: 구역 최저가 · 스윕 최저가",
            "익절: 눌림 전 고점에서 절반 + 본전 손절, 나머지는 10일 신저가까지 (스윕은 1.5R)",
-           "반대 신호(하락 장악형·긴 윗꼬리)가 나오면 정리"]),
+           "반대 신호(하락 장악형·긴 윗꼬리)가 나오면 정리",
+           "TJR: 스윕 뒤 강한 되돌림 + 직전 고점 종가 돌파(구조 전환) + 빈틈(FVG)으로 되돌아올 때 진입, 익절은 반대편 고점"], kinds=("단타형",)),
     Group("oversold", "과매도 반등", "상승 추세 속 과매도 반등 (볼린저 W · 스토캐스틱 · 코너스 RSI2)",
-          _m("bbw", "stoch", "rsi2"),
+          _m("bbw", "stoch", "rsi2", "bnf"),
           ["200일선(또는 100일선) 위 상승 추세 종목만 — 하락 추세의 과매도는 함정",
            "볼린저 W: 첫 저점은 밴드 밖, 두 번째는 밴드 안(거래량 적음) → 중심선을 거래량 실어 넘는 날 매수",
            "스토캐스틱 %D 20 재돌파, 또는 RSI(2) 10 이하 극단 과매도 → 종가 매수",
            "손절: 두 번째 저점·최근 5일 저점, RSI2는 −8%",
            "익절은 짧게: 5일선 회복 · 볼린저 중심선 · 2R",
-           "역추세라 크기는 작게 (C급)"], trend=False),
+           "역추세라 크기는 작게 (C급)",
+           "BNF(공포장): 25일선보다 20% 이상 아래로 빠진 종목의 반등 양봉 종가 → 25일선 닿으면 매도"], trend=False, kinds=("단타형",)),
     Group("reversal", "캔들·거래량 반전", "캔들 패턴과 거래량 반전 (타니샤 · 슈퍼트레이더 · 마크 어셀)",
-          _m("candle", "volmfi"),
+          _m("candle", "volmfi", "rsimfi"),
           ["패턴은 지지·저항·피보나치 구역이 겹치는 자리에서만 의미 있다",
            "캔들: 인사이드바 돌파 · 상승삼법 · 적삼병 · 모닝스타 · 다음 날 확인받은 상승장악형",
            "거래량: MFI 상승 다이버전스 + 200일선 위 + 볼륨 오실레이터 상승, 또는 볼린저 하단에서 MFI가 위로 꺾임",
            "읽는 순서: 양·음 → 몸통 길이 → 꼬리. 장악형은 주봉으로 한 번 더 확인",
            "손절: 패턴·다이버전스 저점, 익절: 2R 이상 (중심선 위 첫 음봉에 절반)",
-           "매도 경고: 고점의 긴 윗꼬리 반복 · 신고가인데 거래량 감소 · MFI 하락 다이버전스"]),
+           "매도 경고: 고점의 긴 윗꼬리 반복 · 신고가인데 거래량 감소 · MFI 하락 다이버전스",
+           "RSI(14) 40 이하 침체 + MFI가 20을 위로 넘는 날 = 자금이 다시 들어오는 바닥 (이현우)"]),
     Group("closebet", "종가배팅", "종가배팅 (돌팬티 · 신정재 · 공돌)",
           _m("closebet"),
           ["거래대금 상위 인기주 중 신고가 · 전고점과 이격 좁음 · 윗꼬리 짧은 양봉 · 큰 거래량 · 충분한 조정기간",
            "지수가 5일선 위로 올라선 반등 구간에서만, 밀리는 구간은 쉬기",
            "장 막판(15:10~15:30) 또는 대체거래소(NXT) 18~20시 매수",
            "다음 날 1~3% 수익이면 나눠서 익절, 3~5일 반등 없거나 20일선 이탈이면 정리",
-           "현금 40% 남기고 3종목 정도 분산 (갭하락 대비)"]),
+           "현금 40% 남기고 3종목 정도 분산 (갭하락 대비)",
+           "상한가 따라잡기 함정: 실제로 살 수 있는 날(상한가 풀린 날)은 다음 날 평균 −9.7% — 하지 않는다",
+           "NXT 야간거래 이후 다음 날 아침 갭이 줄었다 → 갭 매도에만 기대지 말 것"], kinds=("단타형",)),
     Group("larry", "변동성 돌파", "래리 윌리엄스 변동성 돌파",
           _m("larry"),
           ["K = 전날 고가 − 저가의 절반",
            "다음 날 시가 + K를 뚫는 순간 매수 (강한 매수세)",
            "다음 날 아침 시초가에 전량 매도",
            "추가 조건: 5·10·20·60일선 위 + 20일선 상승, 꼬리가 적은 종목, K가 주가의 1~5%",
-           "직장인: 9시 시가 확인 후 '시가+K 이상' 자동감시 매수 → 체결되면 다음 날 시초가 매도 예약"]),
+           "직장인: 9시 시가 확인 후 '시가+K 이상' 자동감시 매수 → 체결되면 다음 날 시초가 매도 예약",
+           "같은 생각(시초가 범위 돌파): 첫 30분봉 고·저점을 5분봉 종가가 벗어나면 방향 확정 → 되돌림 지지에 진입, 2R. 장중 매매라 직장인은 어려움"], kinds=("단타형",)),
 ]
 
 
@@ -1650,17 +1850,20 @@ BY_KEY = {s.key: s for s in ALL}
 PRINCIPLES = [
     {"title": '① 시장부터 본다',
      "videos": [('30대 우영이의 일기 · 돈타쿠', 'https://www.youtube.com/watch?v=ajn-33nYqlA'), ('부자회사원 · 추세추종 매수매도 바이블', 'https://www.youtube.com/watch?v=2F0FinMjh_Y'), ('부자회사원 · 신정재 종가베팅', 'https://www.youtube.com/watch?v=2BjAgJIglAs'), ('부자회사원 · 이종호', 'https://www.youtube.com/watch?v=PkIDWRnexHk'), ('김작가TV · 김종봉', 'https://www.youtube.com/watch?v=cX8NAxq84Tw'), ('부자회사원 · 유목민 3부', 'https://www.youtube.com/watch?v=w47WBHDe8nA'), ('미시가 · 전설 트레이더 체크리스트', 'https://www.youtube.com/watch?v=qelKZvilV8c')],
-     "rules": ['장세 먼저: 지수가 50일선 위 · 50일선 상승 · 200일선 상승이면 매수, 2개면 소액, 1개 이하면 쉰다 (오닐·이종호)', '종목은 계절이 있다: 돈을 쓰는 건 상승 2단계뿐 — 종가 > 50·150·200일선, 52주 고가 −25% 이내의 이미 강한 종목 (와인스타인·미너비니)', "돈이 몰리는 섹터의 1등주: 같은 섹터가 단체로 오르면 그중 거래대금 1등 → '유망 섹터' 메뉴", '큰 흐름은 중앙은행과 지수 위치: 긴축이 풀릴 신호, 지수 반토막이면 장기 분할 매수, 코스피만 오르면 쏠림 경고']},
+     "rules": ['장세 먼저: 지수가 50일선 위 · 50일선 상승 · 200일선 상승이면 매수, 2개면 소액, 1개 이하면 쉰다 (오닐·이종호)', '종목은 계절이 있다: 돈을 쓰는 건 상승 2단계뿐 — 종가 > 50·150·200일선, 52주 고가 −25% 이내의 이미 강한 종목 (와인스타인·미너비니)', "돈이 몰리는 섹터의 1등주: 같은 섹터가 단체로 오르면 그중 거래대금 1등 → '유망 섹터' 메뉴", '큰 흐름은 중앙은행과 지수 위치: 긴축이 풀릴 신호, 지수 반토막이면 장기 분할 매수, 코스피만 오르면 쏠림 경고', '시장 스위치: 코스피가 60일선 위면 돌파·눌림(오래 보유), 아래 공포장이면 과매도 반등(BNF)만 짧게. 60일선보다 8% 넘게 뜬 과열장은 손절을 조금 넓게 (주식 비급)']},
     {"title": '② 돈과 위험 관리',
      "videos": [('제이 트레이더 · 파비오', 'https://www.youtube.com/watch?v=BHYta_mQFuk'), ('슈퍼트레이더', 'https://www.youtube.com/watch?v=sTSvaQ9336M'), ('손절봇', 'https://www.youtube.com/watch?v=9mhbF8oM8Z8'), ('쉽알남', 'https://www.youtube.com/watch?v=-Tp2fhvVVGM'), ('상승효과TV', 'https://www.youtube.com/watch?v=tcU5XihZAUk'), ('부자회사원 · 공돌', 'https://www.youtube.com/watch?v=HNSltde3ULA'), ('로스 카메론 4규칙', 'https://www.youtube.com/watch?v=cW11yJS6Jik'), ('테스타 4규칙', 'https://www.youtube.com/watch?v=O5ua2wyE4hc')],
-     "rules": ['한 번 손실은 계좌의 1~2% 이하, 한 종목은 계좌의 10~20% — 손절가는 사기 전에 먼저 적고, 닿으면 고민 없이 나온다', '목표까지 거리가 손절폭의 2배가 안 되면 들어가지 않는다. 승률 30%여도 손익비가 크면 이긴다 (로스 카메론·테스타)', '근거가 많이 겹치면 A급 → 크게, 적거나 역추세면 C급 → 작게 (파비오). 처음엔 가볍게, 맞으면 늘리고 잃은 뒤엔 키우지 않는다', '하루(직장인은 한 주) 손실 한도를 숫자로 정하고, 크게 잃으면 크기를 절반 이하로. 물타기·대출·신용 금지', '현금도 종목: 항상 일부를 남기고 시장이 환호할수록 늘린다']},
+     "rules": ['한 번 손실은 계좌의 1~2% 이하, 한 종목은 계좌의 10~20% — 손절가는 사기 전에 먼저 적고, 닿으면 고민 없이 나온다', '목표까지 거리가 손절폭의 2배가 안 되면 들어가지 않는다. 승률 30%여도 손익비가 크면 이긴다 (로스 카메론·테스타)', '근거가 많이 겹치면 A급 → 크게, 적거나 역추세면 C급 → 작게 (파비오). 처음엔 가볍게, 맞으면 늘리고 잃은 뒤엔 키우지 않는다', '하루(직장인은 한 주) 손실 한도를 숫자로 정하고, 크게 잃으면 크기를 절반 이하로. 물타기·대출·신용 금지', '현금도 종목: 항상 일부를 남기고 시장이 환호할수록 늘린다', '종목 유형별로 다르게: 단타형은 손익비 1:1~1.5로 짧게·승률 위주, 스윙형은 1:2 이상으로 길게. 장투형은 자동매매에서 빼고 직접 (41억 트레이더·스틴스)']},
     {"title": '③ 직장인 운영법',
      "videos": [('부자회사원 · 공돌 자동매매', 'https://www.youtube.com/watch?v=HNSltde3ULA'), ('부자회사원 · 제시모어', 'https://www.youtube.com/watch?v=ZYOHxksOAIw'), ('토스증권 API 반자동매매', 'https://www.youtube.com/watch?v=9TD9aFY2SP8'), ('잼블랙 · 자동매매 인터뷰', 'https://www.youtube.com/watch?v=_aQCszVAKDM'), ('5분봉 노이즈밴드 논문 (Beat the Market)', 'https://www.youtube.com/watch?v=bz31eagkyhg'), ('파이낸서 · 직장인 3명', 'https://www.youtube.com/watch?v=msekByu2v8c'), ('주식투자훈련소', 'https://www.youtube.com/watch?v=8mq5Djb2OIg'), ('주식다마고치', 'https://www.youtube.com/watch?v=td5nV9hYqaM')],
      "rules": ['판단은 종가로, 주문은 예약으로: 퇴근 후 종목 정리 → 밤에 자동감시 매수·손절·익절 설정 → 낮에는 체결만 확인', '반자동이 맞다: 스캔·주문·손절은 프로그램, 종목 승인만 사람 — 뇌동매매가 줄어든다 (tossbot이 이 방식)', '종가 매수가 필요하면 15시 이후 또는 대체거래소(NXT) 18~20시, 미장은 정규장에서만', '1분봉·호가창 단타는 직장인에게 맞지 않는다 — 원리만 가져오고, 절친 종목(잘 아는 우량주 1~2개)을 눌릴 때 반복 매매']},
     {"title": '④ 원칙을 지키는 법',
      "videos": [('상승효과TV', 'https://www.youtube.com/watch?v=tcU5XihZAUk'), ('머니벌크업', 'https://www.youtube.com/watch?v=XoekvY4tk10'), ('김진리', 'https://www.youtube.com/watch?v=5vcyOyCtaVE'), ('부자회사원 · 유목민 3부', 'https://www.youtube.com/watch?v=w47WBHDe8nA'), ('테스타 4규칙', 'https://www.youtube.com/watch?v=O5ua2wyE4hc'), ('개인 자동매매 실전 5호', 'https://www.youtube.com/watch?v=MMk7JTbJdE4'), ('해외선물 시그널 홍보 (반면교사)', 'https://www.youtube.com/watch?v=fJz8UI6mNPw'), ("'로스 카메론 지표' 홍보 (반면교사)", 'https://www.youtube.com/watch?v=UNIKnjVt8rY')],
-     "rules": ['매매법은 익숙한 1~2개만, 조건이 나오면 들어가고 안 나오면 아무것도 안 한다. 놓친 매매는 손실이 아니다', '매일 기록한다(이 사이트의 추천 기록·백테스트). 규칙을 어긴 다음 날은 보기만 한다 (테스타)', '새 방법은 백테스트 → 모의 → 자금의 1% 실전 → 검증 후 증액 (공돌·잼블랙)', "광고 숫자를 믿지 않는다: 며칠짜리 승률, 최고점까지 계산한 수익, '84만원→145억', 익절이 손절보다 작은 구조", '살 때는 나눠서 신중하게, 팔 때는 과감하게 — 감정 대신 미리 정한 기준으로']},
+     "rules": ['매매법은 익숙한 1~2개만, 조건이 나오면 들어가고 안 나오면 아무것도 안 한다. 놓친 매매는 손실이 아니다', '매일 기록한다(이 사이트의 추천 기록·백테스트). 규칙을 어긴 다음 날은 보기만 한다 (테스타)', '새 방법은 백테스트 → 모의 → 자금의 1% 실전 → 검증 후 증액 (공돌·잼블랙)', "광고 숫자를 믿지 않는다: 며칠짜리 승률, 최고점까지 계산한 수익, '84만원→145억', 익절이 손절보다 작은 구조. 백테스트는 수수료·슬리피지를 넣고 다시 — 첫 5분봉 논문 전략(+675%)도 국내 수수료면 −99.9%", '살 때는 나눠서 신중하게, 팔 때는 과감하게 — 감정 대신 미리 정한 기준으로']},
     {"title": '⑤ 익절 규칙',
      "videos": [('제이 트레이더 · 파비오', 'https://www.youtube.com/watch?v=BHYta_mQFuk'), ('쉽알남', 'https://www.youtube.com/watch?v=-Tp2fhvVVGM'), ('손절봇 · 쿨라매기', 'https://www.youtube.com/watch?v=9mhbF8oM8Z8'), ('타일러 · 피봇 이평', 'https://www.youtube.com/watch?v=asCn74ELEY8'), ('라잔 · CCI 100', 'https://www.youtube.com/watch?v=NW6lfCY6TLo'), ('마르코 · 일목 구름', 'https://www.youtube.com/watch?v=6LXCWdxWfvU'), ('마크 어셀 · MFI + 볼린저', 'https://www.youtube.com/watch?v=M9d6MloylOQ'), ('베른트 · 선행 MACD', 'https://www.youtube.com/watch?v=d_W2n_BURqY'), ('패트릭 닐 · 박스 3종', 'https://www.youtube.com/watch?v=gphyN2eGnNI'), ('부자회사원 · 공돌 자동매매', 'https://www.youtube.com/watch?v=HNSltde3ULA')],
      "rules": ['사기 전에 손절가와 1차 목표가(다음 저항)를 같이 적는다. 목표가 손절폭의 2배(돌파는 3배)가 안 되면 사지 않는다', '1차 익절: +2R 또는 첫 저항에서 절반 → 남은 절반 손절을 본전으로. +1R만 와도 손절은 본전으로 올린다', '나머지는 매매법마다 정한 선 하나가 깨질 때까지: 단기 5·8·10일선 / 중기 20일선 / 장기 100일선·구름. 강하면(3주 +20%, 지표 극단) 서두르지 않는다', '역추세·과매도 반등은 짧게(5일선 회복·중심선), 박스 밖 갭 상승은 시가 익절', '익절도 예약 주문(OCO)으로 걸고 장중 시세에 반응하지 않는다. 판 뒤 같은 조건이 또 나오면 다시 들어가면 된다']},
 ]
+PRINCIPLES[0]["videos"].append(("주식 비급 · 시장 스위치", YT + "uQe4OJGu6-8"))
+PRINCIPLES[1]["videos"] += [("41억 트레이더 · 단타/스윙 시스템", YT + "mENeWpnsqK8"), ("스틴스 · 포지션 크기", YT + "BFEYKTV36hg")]
+PRINCIPLES[3]["videos"].append(("첫 5분봉 논문 검증 (수수료)", YT + "Mlebn-n5T6w"))
