@@ -170,6 +170,43 @@ def _pct_rank(vals):
     return lambda v: 0.5 if v is None or not srt else sum(1 for x in srt if x <= v) / len(srt)
 
 
+def pre_board(stocks, sectors, mkt_ok):
+    """곧 신호 후보: 준비 점수 + 유망 섹터 + 발굴 목록 가산 → 상위 40개"""
+    hot = {}
+    for mk in ("KR", "US"):
+        for k, r in enumerate(sectors.get(mk) or []):
+            if k < 5 or r.get("tag") in ("주도", "떠오름"):
+                hot[(mk, r["name"])] = r
+    out = []
+    for s in stocks:
+        p = s.get("pre")
+        if not p:
+            continue
+        kw = s.get("krx_warn")
+        if kw and kw["level"] != "투자주의":
+            s["pre"] = None
+            continue
+        sc, why = p["score"], list(p["why"])
+        r = hot.get((s["market"], s.get("sector")))
+        if r:
+            sc += 1
+            why.append(f"유망 섹터 '{r['name']}'" + (f" ({r['tag']})" if r.get("tag") else ""))
+            if r.get("tag") == "주도" and s["code"] not in r.get("leaders", []):
+                sc += 1
+                why.append("섹터 대장주가 먼저 오름 → 순환매 후보")
+        disc = [t[0] for t in s.get("tags", []) if t[0].startswith(("국내 ", "미국 ")) and "상승률" not in t[0]]
+        if disc:
+            sc += 1
+            why.append("발굴: " + ", ".join(disc[:2]))
+        if not mkt_ok.get(s["market"], True):
+            why.append("시장 점검 '주의' — 작게")
+        p.update(total=sc, why=why)
+        out.append({"code": s["code"], "name": s["name"], "market": s["market"], "sector": s.get("sector"),
+                    "price": s["price"], **p})
+    out.sort(key=lambda x: (-x["total"], x["gap"]))
+    return out[:40]
+
+
 def sector_table(stocks, indices, key="sector", market="KR", min_n=3):
     bench = next((x for x in indices if x.get("mk") == market and x["name"] in ("코스피", "S&P 500")), None)
     groups = {}
@@ -436,7 +473,8 @@ def main():
                 n_scan += 1
                 closes[it["code"]] = [(b["d"], round(b["c"], 4)) for b in B["bars"][-40:]]  # 예전 추천 종목은 빠져도 성과 추적
                 good = [g for g in res["signals"] if g["grade"] in ("A", "B")]
-                if not good and len({g["fam"] for g in res["signals"]}) < 2:
+                pre_ok = res.get("pre") and res["pre"]["score"] >= 4
+                if not good and len({g["fam"] for g in res["signals"]}) < 2 and not pre_ok:
                     if not demo:
                         time.sleep(0.1)
                     continue  # 전체 훑기: A·B급 신호(또는 2갈래 이상 동시 신호)가 없으면 저장하지 않음 (용량·시간 절약)
@@ -490,7 +528,7 @@ def main():
             lb = len(cc) - 1
             sim["px"][it["code"]] = {"d": [B["bars"][max(0, lb - k)]["d"] for k in (bt_days, 500, 250, 0)],
                                      "c": [round(cc[max(0, lb - k)], 4) for k in (bt_days, 500, 250, 0)]}
-            if light and not res["signals"] and not res["virt"]["level"]:
+            if light and not res["signals"] and not res["virt"]["level"] and not res.get("pre"):
                 res["chart"] = None  # 용량 절약: 신호 없는 지수 종목은 차트 생략
             closes[it["code"]] = [(b["d"], round(b["c"], 4)) for b in B["bars"][-40:]]
             stocks.append(res)
@@ -549,6 +587,7 @@ def main():
         if s["code"] in research:
             s["research"] = research[s["code"]]
     combo_scores(stocks, sectors, mkt_ok)
+    pre_list = pre_board(stocks, sectors, mkt_ok)
     hist = load_history(demo, closes, pw)
     snap = snapshot(stocks, now)
     hist = [h for h in hist if h["day"] != snap["day"]] + [snap]
@@ -560,7 +599,7 @@ def main():
         "max_position_pct": pf.get("max_position_pct", 30), "bt_days": bt_days,
         "indices": indices, "market_ok": mkt_ok, "foreign": fx,
         "stocks": stocks,
-        "sectors": sectors,
+        "sectors": sectors, "pre": pre_list,
         "discover": {**{c: {"label": universe.CATS[c], "items": v} for c, v in disc.items()},
                      **{"idx_" + g: {"label": g + (" (시총 상위 근사)" if g in ("코스피200", "코스닥150") else ""), "items": v}
                         for g, v in idx_groups.items()}}, "bt_summary": summary, "track": track, "macro": mac, "acct_assumed": acct_assumed, "max_position_amt": pf.get("max_position_amt"), "catalog": strategy_catalog(), "errors": errors,

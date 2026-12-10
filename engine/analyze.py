@@ -160,6 +160,52 @@ def holding_check(B, h, mkt):
             "hits_all": sum(1 for it in items if it["hit"]), "strategy": h.get("strategy")}
 
 
+def pre_signal(B, i, mkt, flow_cum=None, chg20=None):
+    """곧 신호: 아직 매수 신호는 없지만 돌파 직전 준비가 된 종목. 점수 3 이상만, 돌파 가격(trigger)에 예약 매수"""
+    c, h, l, v = B["c"], B["h"], B["l"], B["v"]
+    if i < 210 or B["sma200"][i] is None or c[i] <= B["sma200"][i] or B["sma200"][i] <= (B["sma200"][i - 20] or 0):
+        return None  # 200일선 위 + 200일선 상승 (상승 2단계)만
+    hi20 = max(h[i - 19:i + 1])
+    trig = hi20 * 1.002
+    gap = (trig / c[i] - 1) * 100
+    if gap <= 0 or gap > 4:
+        return None  # 돌파 가격까지 4% 안쪽
+    stop = min(l[i - 9:i + 1]) * 0.995
+    risk = (trig - stop) / trig * 100
+    if risk > 9 or risk < 1:
+        return None
+    why, sc = [f"20일 고점 {gap:.1f}% 아래"], 1
+    bw = [x for x in B["bw"][i - 119:i + 1] if x is not None]
+    if bw and B["bw"][i] is not None and B["bw"][i] <= sorted(bw)[len(bw) // 5]:
+        sc += 1
+        why.append("볼린저 폭 120일 중 하위 20% (수렴)")
+    rng10 = (max(h[i - 9:i + 1]) / min(l[i - 9:i + 1]) - 1) * 100
+    if B["adr20"][i] and rng10 <= B["adr20"][i] * 3:
+        sc += 1
+        why.append(f"최근 10일 폭 {rng10:.1f}%로 좁음")
+    v5 = sum(v[i - 4:i + 1]) / 5
+    if B["vol50"][i] and v5 < B["vol50"][i] * 0.75:
+        sc += 1
+        why.append("거래량 마름 (5일 평균 < 50일의 75%)")
+    if min(l[i - 4:i + 1]) > min(l[i - 14:i - 4]):
+        sc += 1
+        why.append("저점이 높아짐")
+    m, ms = B["macd"][i], B["macds"][i]
+    if m is not None and ms is not None and m > ms and m > (B["macd"][i - 3] or m):
+        sc += 1
+        why.append("MACD 골든크로스 상태에서 상승")
+    if B["sma50"][i] and B["sma150"][i] and c[i] > B["sma50"][i] > B["sma150"][i] > B["sma200"][i]:
+        sc += 1
+        why.append("50·150·200일선 정배열 (트렌드 템플릿)")
+    if flow_cum is not None and flow_cum > 0 and chg20 is not None and abs(chg20) < 5:
+        sc += 1
+        why.append("횡보 중 외국인+기관 순매수 (매집)")
+    if sc < 3:
+        return None
+    return {"score": sc, "trigger": _r(trig, mkt), "stop": _r(stop, mkt), "gap": round(gap, 2), "risk": round(risk, 2),
+            "chase": _r(trig * 1.02, mkt), "why": why}
+
+
 def analyze(item, B, pf, flow, mkt_ok, tags=()):
     mkt = item.get("market", "KR")
     i = len(B["c"]) - 1
@@ -229,6 +275,7 @@ def analyze(item, B, pf, flow, mkt_ok, tags=()):
     out["buy_level"] = ("강한 매수" if "A" in grades or (grades.count("B") + grades.count("A") >= 1 and n_fam >= 2)
                         else "매수 신호" if sigs else "")
     out["style"] = style(item, B, tags)
+    out["pre"] = None if sigs else pre_signal(B, i, mkt, flow_cum, (c[i] / c[i - 20] - 1) * 100 if i >= 20 else None)
     r = lambda k: round((c[i] / c[i - k] - 1) * 100, 2) if i >= k else None  # noqa: E731
     hi252 = max(B["h"][max(0, i - 251):i + 1])
     v20 = sum(c[k] * B["v"][k] for k in range(max(0, i - 19), i + 1)) / min(20, i + 1)

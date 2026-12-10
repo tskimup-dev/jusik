@@ -160,6 +160,7 @@ details.mem{border-top:1px solid var(--line);padding:8px 0}details.mem summary{c
       <button data-t="fav">즐겨찾기</button>
       <button data-t="today" class="on">오늘</button>
       <button data-t="buy">매수추천</button>
+      <button data-t="pre">곧 신호</button>
       <button data-t="sell">매도추천</button>
       <button data-t="hist">추천 기록</button>
       <button data-t="sec">유망 섹터</button>
@@ -173,6 +174,7 @@ details.mem{border-top:1px solid var(--line);padding:8px 0}details.mem summary{c
   </header>
   <section id="today" class="on"></section>
   <section id="buy"></section>
+  <section id="pre"></section>
   <section id="sell"></section>
   <section id="hist"></section>
   <section id="fav"></section>
@@ -333,6 +335,14 @@ function filt(list){return list.filter(s=>(bf.m==="all"||s.market===bf.m)&&(bf.k
 function filterBar(id){const b=(g,v,t)=>`<button data-g="${g}" data-v="${v}" class="${bf[g]===v?"on":""}">${t}</button>`;
   return `<div class="seg" id="${id}">${b("m","all","전체 시장")}${b("m","KR","🇰🇷 국장")}${b("m","US","🇺🇸 미장")}</div><div class="seg" id="${id}2">${b("k","all","전체 성격")}${b("k","장투형","장투형")}${b("k","스윙형","스윙형")}${b("k","단타형","단타형")}</div>`}
 function bindFilter(id,fn){[id,id+"2"].forEach(x=>{const el=document.getElementById(x);if(el)el.onclick=e=>{const t=e.target.dataset;if(!t.g)return;bf[t.g]=t.v;fn()}})}
+function renderPre(){
+  const L=D.pre||[];
+  let h=`<div class="note"><b>곧 신호</b> = 아직 매수 신호는 없지만 돌파 직전 준비가 된 종목이에요. 200일선 위 상승 추세에서 20일 고점까지 4% 안쪽, 그리고 수렴·거래량 마름·저점 상승·MACD·정배열·매집 중 여러 개가 겹친 종목에 유망 섹터(순환매)·발굴 목록 점수를 더했어요.<br><b>쓰는 법:</b> 미리 사지 말고 <b>돌파 가격 이상이면 매수</b>로 예약하세요. 신호가 안 나면 아무 일도 없어요. 예측이라 틀릴 수 있으니 평소 크기의 1/3~1/2로. 자동매매(tossbot)는 상위 후보를 '돌파 예약' 주문안으로 받아요.</div>`;
+  h+=L.length?`<div class="sl-list">${L.map((p,i)=>`<div class="sl-row" data-c="${esc(p.code)}"><div class="row"><span><b class="rank">${i+1}</b>${p.market==="KR"?"🇰🇷":"🇺🇸"} <b>${esc(p.name)}</b> <span class="muted">${esc(p.sector||"")}</span></span><span class="num">현재 ${fmt(p.price,p.market)} · 점수 <b class="up">${p.total}</b></span></div>
+<div class="act"><b>예약</b>${fmt(p.trigger,p.market)} 이상이면 매수 (지금보다 +${p.gap}%) · 추격 상한 ${fmt(p.chase,p.market)} · 손절 ${fmt(p.stop,p.market)} (−${p.risk}%)</div>
+<div class="rules-chips" style="margin-bottom:0">${p.why.map(w=>`<span class="tag">${esc(w)}</span>`).join("")}</div></div>`).join("")}</div>`:`<div class="empty">지금은 돌파 직전 후보가 없어요</div>`;
+  $("#pre").innerHTML=h;
+}
 function renderBuy(){
   const all=filt(D.stocks.filter(s=>s.signals.length));
   const strong=all.filter(s=>s.buy_level==="강한 매수"),rest=all.filter(s=>s.buy_level!=="강한 매수").sort((a,b)=>a.signals[0].grade.localeCompare(b.signals[0].grade));
@@ -632,7 +642,7 @@ function showTab(t){document.querySelectorAll("nav button").forEach(b=>b.classLi
   document.querySelectorAll("section").forEach(x=>x.classList.toggle("on",x.id===t))}
 function render(){
   $("#gen").textContent=`${D.generated} 갱신`;
-  renderToday();renderBuy();renderSell();renderHist();renderFav();renderSec();renderStyle();renderDisc();renderAll();renderBT();renderRules();
+  renderToday();renderBuy();renderPre();renderSell();renderHist();renderFav();renderSec();renderStyle();renderDisc();renderAll();renderBT();renderRules();
   if(fav.list().length)showTab("fav");
   $("#foot").innerHTML=`${D.errors.length?`<details><summary>데이터 오류 ${D.errors.length}건</summary><ul>${D.errors.map(e=>`<li>${esc(e)}</li>`).join("")}</ul></details>`:""}
 <p>이 페이지는 정해 둔 규칙이 충족됐는지만 보여줍니다. 매수·매도 결정과 결과는 본인 책임이에요. 과거 성과는 미래 수익을 보장하지 않습니다.</p>
