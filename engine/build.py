@@ -306,7 +306,8 @@ def pre_board(stocks, sectors, mkt_ok):
             why.append("시장 점검 '주의' — 작게")
         p.update(total=sc, why=why)
         out.append({"code": s["code"], "name": s["name"], "market": s["market"], "sector": s.get("sector"),
-                    "price": s["price"], "kind": (s.get("style") or {}).get("kind"), **p})
+                    "price": s["price"], "kind": (s.get("style") or {}).get("kind"),
+                    "money": (s.get("money") or {}).get("score", 0), **p})
     out.sort(key=lambda x: (-x["total"], x["gap"]))
     return out[:40]
 
