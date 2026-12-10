@@ -1,6 +1,6 @@
 """종목별 현재 상태 분석: 매수 규칙 신호, 보유 종목 매도 체크리스트, 차트용 데이터"""
 from ind import find_box, pivots, regime, volume_profile
-from strategies import ALL, BY_KEY
+from strategies import OLD_GROUP, ALL, BY_KEY
 
 # 보유 종목 매도 체크리스트 항목 (전략별로 어떤 항목이 '내 규칙'인지)
 STRAT_EXITS = {
@@ -383,4 +383,4 @@ def strategy_catalog():
                             "kinds": getattr(s, "kinds", ["스윙형"]),
                             "videos": s.videos, "trend": s.trend, "fam": s.fam(), "fit": s.fit, "fit_why": s.fit_why} for s in ALL],
             "principles": PRINCIPLES, "exits": STRAT_EXITS, "by_key": list(BY_KEY),
-            "alias": {m.key: g.key for g in ALL for m in getattr(g, "members", [])}}
+            "alias": {**OLD_GROUP, **{m.key: g.key for g in ALL for m in getattr(g, "members", [])}}}

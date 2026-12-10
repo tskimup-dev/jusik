@@ -128,6 +128,7 @@ details.mem{border-top:1px solid var(--line);padding:8px 0}details.mem summary{c
 .seg{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
 .seg button{border:1px solid var(--line);background:var(--panel);color:var(--sub);border-radius:99px;padding:4px 12px;font-size:12px}
 .seg button.on{color:var(--ink);border-color:var(--ink)}
+.phase-row{display:flex;gap:8px;margin:0 0 10px}.phase{padding:4px 12px;border-radius:99px;font-weight:700;font-size:13px}.ph-공격{background:#e3f7ec;color:#00875a}.ph-과열{background:#fff1e6;color:#d9622b}.ph-보통{background:#eef2f6;color:#4e5968}.ph-방어{background:#fde8ea;color:#d22030}
 </style>
 </head>
 <body>
@@ -160,6 +161,7 @@ details.mem{border-top:1px solid var(--line);padding:8px 0}details.mem summary{c
       <button data-t="fav">즐겨찾기</button>
       <button data-t="today" class="on">오늘</button>
       <button data-t="buy">매수추천</button>
+      <button data-t="money">돈의 흐름</button>
       <button data-t="pre">곧 신호</button>
       <button data-t="sell">매도추천</button>
       <button data-t="hist">추천 기록</button>
@@ -174,6 +176,7 @@ details.mem{border-top:1px solid var(--line);padding:8px 0}details.mem summary{c
   </header>
   <section id="today" class="on"></section>
   <section id="buy"></section>
+  <section id="money"></section>
   <section id="pre"></section>
   <section id="sell"></section>
   <section id="hist"></section>
@@ -297,8 +300,9 @@ function marketStrip(){
   const ok=D.market_ok;
   return `${D.demo?'<div class="demo">데모 데이터입니다. 실제 시세가 아니에요.</div>':""}${(D.live||[]).length?`<div class="demo">장중 잠정: ${D.live.join("·")} 거래 중에 만든 화면이에요. 오늘 캔들이 아직 끝나지 않아 ${D.live.join("·")} 종목 신호는 장 마감 후 바뀔 수 있어요.</div>`:""}
 ${staleNote()}
-<h2>시장 점검 <span class="cnt">오닐·미너비니 3가지: 지수 50일선 위 · 50일선 상승 · 200일선 상승</span></h2>
-<div class="mk">${D.indices.map(x=>`<div class="card"><div class="row"><b>${esc(x.name)}</b><span class="badge ${x.good?"ok":"no"}">${x.good?"양호":"주의"}</span></div><div class="num">${x.price.toLocaleString()} ${pct(x.chg)}</div><div class="reason">점검 ${x.health??"-"}/3 → ${x.health>=3?"매수 가능":x.health==2?"소액만":"매수 자제"} · 장세 ${x.regime}${x.above5!=null?` · 5일선 ${x.above5?"위(종가배팅 OK)":"아래"}`:""}</div>${spark(x.spark)}</div>`).join("")}</div>
+<h2>시장 단계 <span class="cnt">공격 = 지수 50일선 위·상승 + 60일선 위 / 보통 = 하나 깨짐(크기 절반) / 방어 = 60일선 아래(과매도 반등만) / 과열 = 60일선 +8% 위(추격 금지)</span></h2>
+${D.phase?`<div class="phase-row">${Object.entries(D.phase).map(([m,p])=>`<span class="phase ph-${p}">${m==="KR"?"국장":"미장"} ${p}</span>`).join("")}</div>`:""}
+<div class="mk">${D.indices.map(x=>`<div class="card"><div class="row"><b>${esc(x.name)}</b><span class="badge ${x.phase==="방어"?"no":x.phase==="보통"?"no":"ok"}">${esc(x.phase||(x.good?"양호":"주의"))}</span></div><div class="num">${x.price.toLocaleString()} ${pct(x.chg)}</div><div class="reason">점검 ${x.health??"-"}/3 → ${x.health>=3?"매수 가능":x.health==2?"소액만":"매수 자제"} · 장세 ${x.regime}${x.above5!=null?` · 5일선 ${x.above5?"위(종가배팅 OK)":"아래"}`:""}</div>${spark(x.spark)}</div>`).join("")}</div>
 <div class="note">국장 ${ok.KR?"매수 환경 양호 (점검 2개 이상)":"<b class='down'>주의 — 점검 1개 이하, 신규 매수 자제 · 하락장이면 현금 30% 이상 (김종봉)</b>"} · 미장 ${ok.US?"매수 환경 양호 (점검 2개 이상)":"<b class='down'>주의 — 점검 1개 이하, 신규 매수 자제 · 하락장이면 현금 30% 이상 (김종봉)</b>"}</div>
 ${macroPanel()}${halfPanel()}`;
 }
@@ -335,6 +339,16 @@ function filt(list){return list.filter(s=>(bf.m==="all"||s.market===bf.m)&&(bf.k
 function filterBar(id){const b=(g,v,t)=>`<button data-g="${g}" data-v="${v}" class="${bf[g]===v?"on":""}">${t}</button>`;
   return `<div class="seg" id="${id}">${b("m","all","전체 시장")}${b("m","KR","🇰🇷 국장")}${b("m","US","🇺🇸 미장")}</div><div class="seg" id="${id}2">${b("k","all","전체 성격")}${b("k","장투형","장투형")}${b("k","스윙형","스윙형")}${b("k","단타형","단타형")}</div>`}
 function bindFilter(id,fn){[id,id+"2"].forEach(x=>{const el=document.getElementById(x);if(el)el.onclick=e=>{const t=e.target.dataset;if(!t.g)return;bf[t.g]=t.v;fn()}})}
+function renderMoney(){
+  const SR=D.sector_rank||{},MT=D.money_top||[];
+  const sec=m=>(SR[m]||[]).slice(0,12).map(r=>`<tr><td>${r.rank}</td><td><b>${esc(r.sector)}</b></td><td class="num">${pct(r.r5)}</td><td class="num">${pct(r.r21)}</td><td class="num">${pct(r.r63)}</td><td class="num">${r.surge}배</td><td class="num">${r.breadth}%</td><td><span class="tag ${r.zone==="상위"?"okfit":r.zone==="하위"?"hard":""}">${r.zone}</span></td></tr>`).join("");
+  let h=`<div class="note"><b>돈의 흐름</b> = 종목을 고르는 첫 단계예요. ① 시장 단계 ② 섹터 강도(상위 30%만 매수) ③ 종목의 돈의 흐름 점수(6점 이상)를 통과해야 매수 추천에 올라가요. 차트 신호가 없어도 돈이 몰리는 종목은 아래 목록에 보여요 → '곧 신호'와 같이 보세요.</div>`;
+  for(const m of ["KR","US"]){if(!(SR[m]||[]).length)continue;
+    h+=`<h2>${m==="KR"?"국장":"미장"} 섹터 강도 순위 <span class="cnt">1주·1달·3달 수익률 + 거래대금 증가 + 50일선 위 종목 비율</span></h2><div class="tbl"><table><tr><th>#</th><th>섹터</th><th>1주</th><th>1달</th><th>3달</th><th>거래대금</th><th>50일선 위</th><th>구간</th></tr>${sec(m)}</table></div>`;}
+  h+=`<h2>돈이 몰리는 종목 <span class="cnt">돈의 흐름 6점 이상 · ${MT.length}개</span></h2>`;
+  h+=MT.length?`<div class="sl-list">${MT.map((x,i)=>`<div class="sl-row" data-c="${esc(x.code)}"><div class="row"><span><b class="rank">${i+1}</b>${x.market==="KR"?"🇰🇷":"🇺🇸"} <b>${esc(x.name)}</b> <span class="muted">${esc(x.sector||"")} · ${esc(x.kind||"")}</span></span><span class="num">${fmt(x.price,x.market)} · 돈 <b class="up">${x.money.score}</b>/10 · RS ${x.money.rs}</span></div><div class="act">${x.money.why.map(esc).join(" · ")}${x.pass?' · <b class="up">매수 추천 통과</b>':x.sig?" · 신호 있음(문 미통과)":x.pre?" · 곧 신호 후보":" · 아직 차트 자리 없음"}</div></div>`).join("")}</div>`:`<div class="empty">지금은 돈의 흐름 6점 이상 종목이 없어요</div>`;
+  $("#money").innerHTML=h;
+}
 function renderPre(){
   const L=D.pre||[];
   let h=`<div class="note"><b>곧 신호</b> = 아직 매수 신호는 없지만 돌파 직전 준비가 된 종목이에요. 200일선 위 상승 추세에서 20일 고점까지 4% 안쪽, 그리고 수렴·거래량 마름·저점 상승·MACD·정배열·매집 중 여러 개가 겹친 종목에 유망 섹터(순환매)·발굴 목록 점수를 더했어요.<br><b>쓰는 법:</b> 미리 사지 말고 <b>돌파 가격 이상이면 매수</b>로 예약하세요. 신호가 안 나면 아무 일도 없어요. 예측이라 틀릴 수 있으니 평소 크기의 1/3~1/2로. 자동매매(tossbot)는 상위 후보를 '돌파 예약' 주문안으로 받아요.</div>`;
@@ -348,10 +362,10 @@ function renderBuy(){
   const strong=all.filter(s=>s.buy_level==="강한 매수"),rest=all.filter(s=>s.buy_level!=="강한 매수").sort((a,b)=>a.signals[0].grade.localeCompare(b.signals[0].grade));
   const okb=all.filter(s=>s.buy_ok).map(s=>({s,g:s.signals.filter(g=>g.fit==="ok")})).sort((a,b)=>((b.s.buy_ok==="강한 매수")-(a.s.buy_ok==="강한 매수"))||(GR[a.g[0].grade]-GR[b.g[0].grade])||(new Set(b.g.map(x=>x.fam)).size-new Set(a.g.map(x=>x.fam)).size)).slice(0,10);
   let top=`<div class="top-ok"><h2 style="margin-top:0">바로 적용 가능 · 상위 매수 추천 <span class="cnt">직장인·5천만원 미만 계좌로 예약 주문만으로 할 수 있는 전략의 신호만 · 상위 ${okb.length}개</span></h2>${okb.length?`<div class="grid">${okb.map(({s,g})=>`<div class="card ${s.buy_ok==="강한 매수"?"alert buy":""} click" data-c="${esc(s.code)}">${head(s)}${chart(s,{h:140,n:60,box:s.box,levels:[{y:g[0].stop,c:"var(--down)",t:"손절"},{y:g[0].target,c:"var(--up)",t:"목표"}]})}${g.map(x=>sigBlock(s,x)).join("")}</div>`).join("")}</div>`:`<div class="empty">지금 바로 적용할 수 있는 매수 신호가 없어요. 규칙상 쉬는 날이에요.</div>`}</div>`;
-  const cb=all.filter(s=>s.combo&&s.combo.buy>0).sort((a,b)=>b.combo.buy-a.combo.buy).slice(0,5);
-  const comboB=`<div class="top-combo"><h2 style="margin-top:0">종합 1~5위 · 모든 전략을 겹쳐 본 매수 추천 <span class="cnt">${esc(D.generated)} 업데이트 기준</span></h2>${cb.length?cb.map((s,i)=>{const g=s.signals.slice().sort((a,b)=>GR[a.grade]-GR[b.grade])[0];return `<div class="sl-row" data-c="${esc(s.code)}"><div class="row"><span><b class="rank">${i+1}</b>${starBtn(s)}${ctry(s)}<b>${esc(s.name)}</b> ${s.buy_level==="강한 매수"?'<span class="lvl buy">강한 매수</span>':""}</span><span class="num">${fmt(s.price,s.market)} ${pct(s.chg)} · 종합 <b class="up">${p5(s.combo.buy,"b")}</b></span></div>
+  const cb=all.filter(s=>s.combo&&s.combo.pass).sort((a,b)=>b.combo.buy-a.combo.buy).slice(0,5);
+  const comboB=`<div class="top-combo"><h2 style="margin-top:0">종합 1~5위 · 시장·섹터·돈의 흐름 문을 통과한 매수 추천 <span class="cnt">${esc(D.generated)} 업데이트 기준</span></h2>${cb.length?cb.map((s,i)=>{const g=s.signals.slice().sort((a,b)=>GR[a.grade]-GR[b.grade])[0];return `<div class="sl-row" data-c="${esc(s.code)}"><div class="row"><span><b class="rank">${i+1}</b>${starBtn(s)}${ctry(s)}<b>${esc(s.name)}</b> ${s.buy_level==="강한 매수"?'<span class="lvl buy">강한 매수</span>':""}</span><span class="num">${fmt(s.price,s.market)} ${pct(s.chg)} · 종합 <b class="up">${p5(s.combo.buy,"b")}</b></span></div>
 <div class="rules-chips">${s.signals.map(x=>`<span class="tag"><span class="g ${x.grade}" style="width:16px;height:16px;font-size:10px;vertical-align:-3px">${x.grade}</span> ${esc(x.short)}${x.fit==="hard"?" · 어려움":""}</span>`).join("")}</div>
-<div class="act"><b>점수 근거 <span class="muted" style="font-weight:500">(5점 환산 전 원점수)</span></b>${s.combo.why_b.map(esc).join(" · ")}</div><div class="act"><b>대표 계획</b>${esc(g.short)}: ${g.plan.map(esc).join(" / ")}</div></div>`}).join(""):`<div class="empty">지금은 종합적으로 추천할 매수 종목이 없어요</div>`}</div>`;
+<div class="act"><b>점수 근거 <span class="muted" style="font-weight:500">(5점 환산 전 원점수)</span></b>${s.combo.why_b.map(esc).join(" · ")}</div>${s.money?`<div class="act"><b>돈의 흐름 ${s.money.score}점</b>${s.money.why.map(esc).join(" · ")}</div>`:""}<div class="act"><b>대표 계획</b>${esc(g.short)}: ${g.plan.map(esc).join(" / ")}</div></div>`}).join(""):`<div class="empty">지금은 종합적으로 추천할 매수 종목이 없어요</div>`}</div>`;
   let h=`<div class="note">매수 규칙이 충족된 종목이에요. <b>강한 매수</b> = A급 신호이거나, B급 이상 포함 전략 2개 이상 동시 신호. 각 카드의 <b>예약 주문 계획</b>대로 지정가·감시주문으로 넣으세요. 규칙 충족일 뿐 수익 보장은 아니에요. <b>종합 점수</b> = 매매법별 최고 등급(A 3·B 2·C 1, 바로 적용 +0.5) 합 + 강한 매수 2 + 외인·기관 순매수 1 + 주도 섹터 1 + 200일선 위 0.5 − 시장 주의 1 − 겹친 매도 점수의 절반을 5점 만점으로 환산(12점 이상 = 5.0). 2.5 이상이면 매매법 2개 이상이 겹친 강한 신호.</div>${filterBar("bfa")}${comboB}${top}`;
   h+=`<h2>강한 매수 <span class="cnt">${strong.length}개</span></h2>`;
   h+=strong.length?`<div class="grid">${strong.map(s=>`<div class="card alert buy click" data-c="${esc(s.code)}">${head(s)}${chart(s,{h:150,n:60,box:s.box,levels:[{y:s.signals[0].stop,c:"var(--down)",t:"손절"},{y:s.signals[0].target,c:"var(--up)",t:"목표"}]})}${consensus(s)}${s.signals.map(x=>sigBlock(s,x)).join("")}</div>`).join("")}</div>`:`<div class="empty">조건에 맞는 강한 매수 종목이 없어요</div>`;
@@ -589,15 +603,15 @@ ${tb("all","전체")}<h2>진입 시 장세별 <span class="cnt">돈타쿠 규칙
 }
 
 /* ── 탭: 규칙 ── */
-const FAMT={brk:["1. 돌파","고점·박스 위로 힘 있게 올라설 때 사고, 추세가 꺾이면 판다 — 신고가 돌파 · 수렴 돌파"],
- trend:["2. 추세","추세가 시작되거나 살아 있는 종목을 산다 — 추세 전환 · 추세 눌림 · 모멘텀 지표"],
- dry:["3. 거래량 마른 눌림","큰 거래량 장대양봉 뒤 거래량이 마르며 쉬는 자리"],
- zone:["4. 지지 구역","주문이 몰렸던 가격대로 돌아올 때 — 박스·매물대 · 오더블록"],
- rev:["5. 반전","상승 추세 속 과매도, 캔들·거래량으로 힘의 방향이 바뀌는 순간 — 과매도 반등 · 캔들·거래량 반전"],
- short:["6. 초단기","장 막판에 사서 다음 날 팔거나, 시가+변동폭 돌파 — 종가배팅 · 변동성 돌파"]};
+const FAMT={brk:["1. 주도주 돌파","강한 섹터의 이미 강한 종목이 고점·박스·수렴을 거래량과 함께 넘을 때"],
+ trend:["2. 주도주 눌림","살아 있는 추세가 20일선·구름·120일선까지 눌렸다 반등할 때"],
+ dry:["3. 마른 눌림","거래량 폭발 장대양봉 뒤 거래량이 마르며 쉬는 자리"],
+ turn:["4. 추세 전환","돈이 들어오기 시작한 종목의 20일선 변곡·골든크로스·지표 0선 돌파"],
+ zone:["5. 지지 구역 반등","박스·매물대·오더블록 + 과매도 반등(시장 방어 단계에서도 허용)"],
+ short:["6. 종가배팅","장 막판·NXT에 사서 다음 날 나눠 파는 단타"]};
 const GR={A:0,B:1,C:2};
 /* 모든 점수를 5점 만점(소수 첫째 자리)으로: 섹터 100점→÷20, 매도 점수 5점 이상=5.0, 종합 매수 12점 이상=5.0, 종합 매도 6점 이상=5.0 */
-const CAP={sec:100,v:5,b:12,cs:6};
+const CAP={sec:100,v:5,b:10,cs:6};
 const p5=(raw,k)=>`${Math.max(0,Math.min(5,(raw||0)/CAP[k]*5)).toFixed(1)}<span class="of5">/5</span>`;
 const pick=(s,txt,cls)=>`<span class="pick ${cls||""}" data-c="${esc(s.code)}">${s.market==="KR"?"🇰🇷":"🇺🇸"} ${esc(s.name)}${txt?` <b>${txt}</b>`:""}</span>`;
 function btLine(keys){return keys.map(k=>{const b=(D.bt_summary[k]||{}).all||{};const n=strat(k).short;
@@ -617,7 +631,7 @@ function renderRules(){
 <div class="card"><b>매수 쪽</b> <span class="muted">여러 매매법이 동시에 가리키는 순 → 등급순</span>${buyTop.length?`<div class="sl-list" style="margin-top:8px">${buyTop.map(s=>`<div class="sl-row" data-c="${esc(s.code)}"><div class="row"><span>${ctry(s)}<b>${esc(s.name)}</b></span>${s.buy_level==="강한 매수"?'<span class="lvl buy">강한 매수</span>':""}</div><div class="rules-chips" style="margin-bottom:0">${s.signals.map(g=>`<span class="tag"><span class="g ${g.grade}" style="width:16px;height:16px;font-size:10px;vertical-align:-3px">${g.grade}</span> ${esc(g.short)}${g.fit==="hard"?" · 어려움":""}</span>`).join("")}</div></div>`).join("")}</div>`:`<div class="empty">지금 매수 규칙이 충족된 종목이 없어요</div>`}</div>
 <div class="card"><b>매도 쪽</b> <span class="muted">모든 종목을 갖고 있다고 보고, 걸린 매도 규칙 점수순</span>${sellTop.length?`<div class="sl-list" style="margin-top:8px">${sellTop.map(s=>`<div class="sl-row" data-c="${esc(s.code)}"><div class="row"><span>${ctry(s)}<b>${esc(s.name)}</b></span><span class="lvl sell">${esc(s.virt.level)} ${p5(s.virt.score,"v")}</span></div><div class="rules-chips" style="margin-bottom:0">${s.virt.items.filter(i=>i.hit).map(i=>`<span class="tag">${esc(i.rule)}</span>`).join("")}</div></div>`).join("")}</div>`:`<div class="empty">강한 매도 종목이 없어요</div>`}</div></div>
 <h2>매수 전략 <span class="cnt">${fams.length}갈래 · 매매법 ${D.catalog.strategies.length}개</span></h2>
-<div class="note">영상 80여 개에서 나온 전략 40개를 같은 생각끼리 <b>매매법 12개</b>로 합치고, 다시 <b>6갈래</b>로 묶었어요. 매매법마다 규칙은 5~6줄, 신호는 그 안의 변형(예: 신고가 돌파 안의 터틀·오닐·피봇) 중 먼저 맞는 것 1개로 나오고 청산도 그 변형 규칙을 따라요. 같은 갈래의 신호는 '동시 신호'에서 1개로 셉니다. <span class="tag okfit">바로 적용</span>(종가 판단 + 예약주문) / <span class="tag hard">적용 어려움</span>(장중 대응 필요). 매매법마다 <b>단타형용·스윙형용</b>을 표시했어요(종목 유형은 종목 상세의 단타형/스윙형/장투형). 자동매매는 단타형·스윙형 종목만 다루고 장투형은 직접 매매해요. 이름을 누르면 규칙이 펼쳐져요.</div>`;
+<div class="note">영상 80여 개에서 나온 전략을 직장인 기준으로 재검토해 <b>매매법 6개</b>로 묶고, 장중 대응이 필요한 15개는 폐기했어요. 종목은 먼저 <b>시장 단계 → 섹터 강도 → 돈의 흐름</b> 문을 통과해야 하고, 매매법은 그다음 진입 자리만 정해요. 매매법마다 규칙은 5~6줄, 신호는 그 안의 변형(예: 신고가 돌파 안의 터틀·오닐·피봇) 중 먼저 맞는 것 1개로 나오고 청산도 그 변형 규칙을 따라요. 같은 갈래의 신호는 '동시 신호'에서 1개로 셉니다. <span class="tag okfit">바로 적용</span>(종가 판단 + 예약주문) / <span class="tag hard">적용 어려움</span>(장중 대응 필요). 매매법마다 <b>단타형용·스윙형용</b>을 표시했어요(종목 유형은 종목 상세의 단타형/스윙형/장투형). 자동매매는 단타형·스윙형 종목만 다루고 장투형은 직접 매매해요. 이름을 누르면 규칙이 펼쳐져요.</div>`;
   h+=fams.map(f=>{const keys=f.list.map(c=>c.key);
     const hits=L.flatMap(s=>s.signals.filter(g=>keys.includes(g.key)).map(g=>({s,g}))).sort((a,b)=>(GR[a.g.grade]-GR[b.g.grade])||((b.s.buy_level==="강한 매수")-(a.s.buy_level==="강한 매수")));
     const seen=new Set(),uniq=hits.filter(x=>!seen.has(x.s.code)&&seen.add(x.s.code));
@@ -642,7 +656,7 @@ function showTab(t){document.querySelectorAll("nav button").forEach(b=>b.classLi
   document.querySelectorAll("section").forEach(x=>x.classList.toggle("on",x.id===t))}
 function render(){
   $("#gen").textContent=`${D.generated} 갱신`;
-  renderToday();renderBuy();renderPre();renderSell();renderHist();renderFav();renderSec();renderStyle();renderDisc();renderAll();renderBT();renderRules();
+  renderToday();renderBuy();renderMoney();renderPre();renderSell();renderHist();renderFav();renderSec();renderStyle();renderDisc();renderAll();renderBT();renderRules();
   if(fav.list().length)showTab("fav");
   $("#foot").innerHTML=`${D.errors.length?`<details><summary>데이터 오류 ${D.errors.length}건</summary><ul>${D.errors.map(e=>`<li>${esc(e)}</li>`).join("")}</ul></details>`:""}
 <p>이 페이지는 정해 둔 규칙이 충족됐는지만 보여줍니다. 매수·매도 결정과 결과는 본인 책임이에요. 과거 성과는 미래 수익을 보장하지 않습니다.</p>

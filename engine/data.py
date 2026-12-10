@@ -97,13 +97,13 @@ def kr_flow(code, days=20):
     return out[:days]
 
 
-def foreign_top(market="01", kind="buy", n=10):
-    """외국인 순매수(또는 순매도) 상위: [(종목명, 코드, 금액 백만원)]"""
+def foreign_top(market="01", kind="buy", n=10, investor="9000"):
+    """외국인(9000)·기관(1000) 순매수(또는 순매도) 상위: [(종목명, 코드, 금액 백만원)]"""
     from bs4 import BeautifulSoup
     r, last = None, None
     for base in ("sise_deal_rank.naver", "sise_deal_rank_iframe.naver"):
         try:
-            r = _get(f"https://finance.naver.com/sise/{base}?sosok={market}&investor_gubun=9000&type={kind}")
+            r = _get(f"https://finance.naver.com/sise/{base}?sosok={market}&investor_gubun={investor}&type={kind}")
             if 'code=' in r.text:
                 break
             r = None
