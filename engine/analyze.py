@@ -227,13 +227,13 @@ def analyze(item, B, pf, flow, mkt_ok, tags=()):
     sigs = []
     for s, x in raw:
         g, reasons = grade(s, x, B, i, n_fam, flow_cum, mkt_ok, vp)
-        entry = c[i]
+        entry = x.get("limit") or c[i]  # 지정가 매수 규칙(고가놀이 등)은 그 가격이 매수가
         qty, risk_amt = size(entry, x["stop"], g, pf, mkt)
         rr = round((x["target"] - entry) / (entry - x["stop"]), 1) if x["target"] else None
         sg = {"key": s.key, "short": s.short, "name": s.name, "note": x["note"], "grade": g, "reasons": reasons,
               "entry": _r(entry, mkt), "stop": _r(x["stop"], mkt), "target": _r(x["target"], mkt), "rr": rr,
               "stop_pct": round((entry - x["stop"]) / entry * 100, 2), "qty": qty, "risk_amt": risk_amt,
-              "chase": x.get("chase"), "fam": s.fam(), "fit": x.get("fit", s.fit), "fit_why": x.get("fit_why", s.fit_why),
+              "chase": x.get("chase") or (_r(x["limit"], mkt) if x.get("limit") else None), "fam": s.fam(), "fit": x.get("fit", s.fit), "fit_why": x.get("fit_why", s.fit_why),
               "sub": x.get("sub", s.key), "sub_name": x.get("sub_name", s.short), "kinds": getattr(s, "kinds", ["스윙형"]), "buy_k": _r(x.get("buy_k"), mkt), "half": x.get("half", False), "target2": _r(x.get("target2"), mkt)}
         if x.get("close", s.entry_close) and mkt == "US":
             sg["fit"], sg["fit_why"] = "hard", "미장 종가는 한국 시간 새벽 6시 — 종가 매수는 직장인이 하기 어려움"
@@ -357,6 +357,16 @@ def order_plan(sig, strat_key, mkt, cb):
         lines.append("매도: 체결되면 다음 거래일 '시초가(장전 시간외·시장가) 매도' 예약")
         lines.append(f"손절: 체결가 − {_f(k)} 자동감시 매도 (래리 윌리엄스는 하룻밤만 보유)")
         lines.append("유효기간: 내일 하루. 돌파가 안 나오면 주문 취소")
+        return lines
+    if strat_key == "lead1":
+        lines.append(f"매수: 오늘 장 막판 15:10~15:20 종가 근처 {_f(e)} (지나면 대체거래소 NXT 애프터마켓) — 다음 날 갭을 노리는 하룻밤 매매")
+        lines.append(f"다음 날: 시초가가 전일 종가보다 1% 넘게 낮으면 시초가 매도. 아니면 {_f(tg)} 지정가 익절 예약")
+        lines.append(f"손절: {_f(st)} 자동감시 매도, 늦어도 3일째 종가에 정리")
+        return lines
+    if strat_key == "highplay":
+        lines.append(f"매수: 다음 거래일 {_f(e)} 지정가 (기준봉 종가 근처까지 내려올 때만, 추격 금지)")
+        lines.append(f"익절: {_f(tg)} 지정가 매도 예약 · 5일 안에 안 닿으면 정리")
+        lines.append(f"손절: {_f(st)} 자동감시 매도 (기준봉이 깨지면 바로)")
         return lines
     if strat_key == "closebet":
         lines.append("매수: 오늘 저녁 대체거래소(NXT) 애프터마켓 18~20시, 또는 내일 시가가 기준가 +2% 이내일 때만" if mkt == "KR"

@@ -1760,13 +1760,14 @@ class LeadFirstBar(Strategy):
     key, short = "lead1", "주도주 첫 장대양봉 다음 날"
     name = "주도주 첫 장대양봉 → 다음 날 전일 종가 눌림 매수 (홍인기)"
     videos = _LEAD_V
-    rules = ["기준 캔들: 거래대금이 평소 3배·100억 이상 터지며 +10% 이상 오른 '처음' 장대양봉, 6개월 고점을 종가로 돌파, 윗꼬리 짧게",
-             "다음 날 전일 종가에 지정가 매수 (돌파 자리가 지지가 되는지 확인). 시초가가 1% 넘게 갭하락하면 사지 않는다",
-             "손절: 전일 종가 −2% (짧게) · 익절: +5% · 늦어도 3일째 종가에 정리 (장대양봉 2일 뒤는 보내준다)",
-             "2등주·역배열·오후 추격매수·물타기 금지, 상한가 다음 날 +10% 넘게 뜬 종목은 쫓지 않는다"]
+    rules = ["오늘의 주도 업종: 같은 업종에서 +5% 넘게 오른 종목이 3개 이상 → 그중 상승률 1등(대장)만. 2등주는 사지 않는다",
+             "그 대장이 거래대금 평소 3배·100억 이상으로 +10% 넘게 오르며 6개월 고점을 종가로 돌파한 '처음' 장대양봉, 윗꼬리 짧게",
+             "그날 장 막판(15:10~15:20) 종가 근처에서 매수 → 다음 날 갭상승을 노리는 오버나잇 (다음 날 전일 종가 눌림 매수는 3년 검증에서 손실이라 쓰지 않음)",
+             "다음 날 시초가가 1% 넘게 갭하락하면 시초가에 바로 매도. 손절 −3%, 익절 +7%, 늦어도 3일째 종가에 정리",
+             "검증(국내 638종목·3년·수수료 0.3%): 승률 37% · 평균 +0.38R · 손익비 1.6 — 업종 대장 조건이 없으면 +0.23R로 떨어짐"]
     BIG, NEWHI, VALX, MINVAL, WICK = 1.10, 120, 3.0, 1e10, 0.35
-    STOP, TGT, HOLD, GAPSKIP, GAPOUT = 0.02, 0.05, 3, 0.01, True
-    LEADN, MODE = 0, "limit"  # LEADN: 같은 업종에서 +5% 이상 오른 종목 수(자기 포함) 하한 + 그중 1등, MODE: limit(다음 날 전일 종가) / close(당일 종가 오버나잇)
+    STOP, TGT, HOLD, GAPSKIP, GAPOUT = 0.03, 0.07, 3, 0.01, True
+    LEADN, MODE = 3, "close"  # LEADN: 같은 업종에서 +5% 이상 오른 종목 수(자기 포함) 하한 + 그중 1등, MODE: limit(다음 날 전일 종가) / close(당일 종가 오버나잇)
 
     def entry(self, B, i):
         if B.get("mkt", "KR") != "KR" or i < max(self.NEWHI, 61) + 1:
@@ -1815,12 +1816,13 @@ class HighPlay(LeadFirstBar):
     key, short = "highplay", "고가놀이"
     name = "고가놀이: 거래량 폭발 기준봉 위에서 쉬는 종목 → 기준봉 종가 매수 (마하세븐·미너비니)"
     videos = _HP_V
-    rules = ["기준봉: 전날보다 거래량 5배 이상, +10% 이상, 40일 신고가 장대양봉",
+    rules = ["기준봉: 전날보다 거래량 5배 이상, +10% 이상, 40일 신고가 장대양봉 (거래대금 50억 이상)",
              "그 뒤 3~7일 동안 종가가 기준봉 종가를 한 번도 깨지 않고, 거래량은 기준봉의 절반 이하로 마름 (조정 때 거래량 감소 = 파는 사람 없음)",
-             "기준봉 종가 +1%에 지정가 매수, 손절: 기준봉 종가 −3% (깨지면 바로), 익절: 손절폭의 1.5배, 5일 안에 정리",
-             "거래량이 늘어난 음봉이 나오면 사지 않는다"]
+             "기준봉 종가 +1%에 지정가 매수, 손절: 기준봉 종가 −7% (−3%는 흔들기에 너무 자주 털림), 익절: 손절폭의 2배, 5일 안에 정리",
+             "거래량이 늘어난 음봉이 나오면 사지 않는다",
+             "검증(국내 638종목·3년·수수료 0.3%): 승률 49% · 평균 +0.17R, 코스닥 20일선 위에서만 하면 승률 54% · +0.26R"]
     BIG, VOLX, NEWHI, RMIN, RMAX, DRY, MINVAL = 1.10, 5.0, 40, 3, 7, 0.5, 5e9
-    STOP, TR, HOLD, GAPOUT = 0.03, 1.5, 5, False
+    STOP, TR, HOLD, GAPOUT, LEADN, MODE = 0.07, 2.0, 5, False, 0, "limit"
 
     def entry(self, B, i):
         if B.get("mkt", "KR") != "KR" or i < 70:
@@ -1922,7 +1924,7 @@ class Group(Strategy):
         return SUB[tr.get("sub") or self.members[0].key].update(B, j, tr)
 
 
-MEMBERS = [Turtle20(), Turtle55(), MACross(), Qullamaggie(), PatrickBox(), ICTSweep(), KangPullback(),
+MEMBERS = [LeadFirstBar(), HighPlay(), Turtle20(), Turtle55(), MACross(), Qullamaggie(), PatrickBox(), ICTSweep(), KangPullback(),
            MA20Turn(), Kojiro(), Livermore(), ONeilBase(), BollingerW(), BollingerSqueeze(), Emmanuel(), KimNewHigh(), CloseBet(),
            LarryVB(), OrderBlock(), SMCZone(), GoldenMid(), EnvelopePull(), SupportBreakHold(), DryPullback(), CandleSetup(), LeeTrend(),
            VolumeMFI(), TylerPivot(), RaschkeMACD(), CCI100(), CloudBounce(), StochPull(), HeikinPull(), LeadMACD(), ConnorsRSI2(),
@@ -1971,6 +1973,15 @@ ALL = [
            "손절: 구역 최저가 아래, 과매도 반등은 −8%",
            "익절: 박스 상단 · 전고점 · 2~3R, 과매도는 5일선·25일선·중심선에서 전량",
            "구역과 무관한 곳의 캔들 패턴은 무시"], trend=False, kinds=("스윙형", "단타형")),
+    Group("leader", "주도주 단타", "주도주 단타 (홍인기 · 마하세븐 · 고가놀이 · 쿨라매기 · 미너비니 등 23편 공통)",
+          _m("lead1", "highplay"),
+          ["거래대금 상위에서 오늘의 주도 업종(+5% 넘는 종목 3개 이상)을 찾고 그 업종의 1등(대장)만. 2등주·역배열·하락장은 쉰다",
+           "첫 장대양봉(6개월 고점 돌파, 거래대금 폭발) 대장 → 그날 종가 근처 매수, 다음 날 갭에 +7% 익절, 시초가 −1% 갭하락이면 바로 매도",
+           "거래량 폭발 기준봉 위에서 거래량이 마르며 쉬는 종목(고가놀이) → 기준봉 종가 지정가, 손절 기준봉 −7%, 익절 2R",
+           "손절은 사기 전에 정하고 기계적으로, 물타기 금지, 오른 종목에만 더 산다. 늦어도 3~5일 안에 정리",
+           "유튜브의 1분봉·호가창 기술(첫 5분봉, 9 EMA, 25% 되돌림)은 일봉 자동매매로 검증할 수 없어 원리만 반영",
+           "3년 검증: 전일 종가 눌림 매수·손절 1~2%는 승률 9~30%로 손실 → 빼고, 업종 대장 + 종가 매수 + 손절 3%로 바꿔 +0.38R"],
+          kinds=("단타형",)),
     Group("closebet", "종가배팅", "종가배팅 (신정재 · 돌팬티 등 4인 · 공돌)",
           _m("closebet"),
           ["거래대금 상위 인기주 중 신고가 · 전고점과 이격 좁음 · 윗꼬리 짧은 양봉 · 큰 거래량 · 충분한 조정 기간",
@@ -1983,7 +1994,7 @@ ALL = [
 
 
 # ── 매매법 묶음: 화면에서 6개 큰 갈래로 보여주고, 동시 신호도 갈래당 1개로 셈 ──
-FAMILY = {"breakout": "brk", "pullback": "trend", "dry": "dry", "turn": "turn", "zone": "zone", "closebet": "short"}
+FAMILY = {"leader": "lead", "breakout": "brk", "pullback": "trend", "dry": "dry", "turn": "turn", "zone": "zone", "closebet": "short"}
 OLD_GROUP = {"brkhigh": "breakout", "brksq": "breakout", "trendpull": "pullback", "trendturn": "turn", "momentum": "turn",
              "box": "zone", "ob": "zone", "oversold": "zone", "reversal": "zone", "larry": "closebet"}
 for _s in ALL:

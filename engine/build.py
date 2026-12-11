@@ -492,6 +492,10 @@ def combo_scores(stocks, sectors, mkt_ok, sec_rank=None, phase=None):
                       "pass": ok, "gate": gate, "codes": codes, "money": money, "need": need, "chart": chart, "phase": ph}
 
 
+LEADERS = {}  # 오늘 업종 대장 {코드: (같은 업종 +5% 종목 수, 업종)}
+LEAD_DAY = time.strftime("%Y%m%d", time.gmtime(time.time() + 9 * 3600))
+
+
 def main():
     demo = "--demo" in sys.argv
     pw = "demo" if demo else os.environ.get("SITE_PASSWORD", "")
@@ -565,6 +569,8 @@ def main():
                 sec_map.setdefault(code, v)
         except Exception as e:  # noqa: BLE001
             print(f"[섹터] 국내 업종 실패: {e}")
+        LEADERS.update(universe.leaders_today())
+        print(f"[주도주] 오늘 업종 대장 {len(LEADERS)}개: " + ", ".join(f"{v[1]}({v[0]})" for v in list(LEADERS.values())[:8]))
     else:
         demo_secs = ["반도체", "자동차", "바이오", "2차전지", "금융"]
         for k, it in enumerate(items + [x for lst in idx_groups.values() for x in lst]):
@@ -601,6 +607,8 @@ def main():
                 raise ValueError(f"상장 기간이 짧아 분석 불가 ({len(bars)}일)")
             B = prepare(bars)
             B["mkt"] = mkt
+            if mkt == "KR" and it["code"] in LEADERS and bars[-1]["d"] == LEAD_DAY:
+                B["lead"] = {len(bars) - 1: LEADERS[it["code"]][0]}  # 오늘 업종 대장 (주도주 단타 규칙용)
             mr = money_raw(B)
             if rs_value(mr) is not None:
                 pools[mkt]["rs"].append(rs_value(mr))

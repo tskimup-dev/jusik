@@ -331,6 +331,23 @@ YF_SECTOR_KO = {"Technology": "정보기술", "Healthcare": "헬스케어", "Fin
                 "Communication Services": "커뮤니케이션", "Real Estate": "부동산"}
 
 
+TODAY_CHG = {}  # 업종 API에서 함께 받은 오늘 등락률 {종목코드: (업종, 등락률%)}
+
+
+def leaders_today(min_pct=5.0, min_n=3):
+    """오늘 업종 대장: 같은 업종에서 +min_pct% 이상 오른 종목이 min_n개 이상이면 그중 1등 → {코드: (개수, 업종)}"""
+    by = {}
+    for code, (sec, chg) in TODAY_CHG.items():
+        if chg is not None and chg >= min_pct:
+            by.setdefault(sec, []).append((chg, code))
+    out = {}
+    for sec, lst in by.items():
+        if len(lst) >= min_n:
+            lst.sort(reverse=True)
+            out[lst[0][1]] = (len(lst), sec)
+    return out
+
+
 def _kr_sectors_mobile(log):
     """m.stock 업종 API: 업종 목록 → 업종별 종목"""
     js = _get("https://m.stock.naver.com/api/stocks/industry?page=1&pageSize=100").json()
@@ -353,6 +370,10 @@ def _kr_sectors_mobile(log):
                     code = x.get("itemCode") or x.get("reutersCode") or x.get("code")
                     if code and re.fullmatch(r"\d{6}|\d{5}[A-Z0-9]", str(code)):
                         out[str(code)] = nm
+                        try:
+                            TODAY_CHG[str(code)] = (nm, float(str(x.get("fluctuationsRatio")).replace(",", "")))
+                        except (TypeError, ValueError):
+                            pass
         except Exception:  # noqa: BLE001
             pass
         _t.sleep(0.05)

@@ -608,7 +608,8 @@ const FAMT={brk:["1. 주도주 돌파","강한 섹터의 이미 강한 종목이
  dry:["3. 마른 눌림","거래량 폭발 장대양봉 뒤 거래량이 마르며 쉬는 자리"],
  turn:["4. 추세 전환","돈이 들어오기 시작한 종목의 20일선 변곡·골든크로스·지표 0선 돌파"],
  zone:["5. 지지 구역 반등","박스·매물대·오더블록 + 과매도 반등(시장 방어 단계에서도 허용)"],
- short:["6. 종가배팅","장 막판·NXT에 사서 다음 날 나눠 파는 단타"]};
+ short:["6. 종가배팅","장 막판·NXT에 사서 다음 날 나눠 파는 단타"],
+ lead:["7. 주도주 단타","오늘의 주도 업종 1등 첫 장대양봉 종가 매수 · 거래량 마른 고가놀이 (유튜브 23편 공통, 3년 검증)"]};
 const GR={A:0,B:1,C:2};
 /* 모든 점수를 5점 만점(소수 첫째 자리)으로: 섹터 100점→÷20, 매도 점수 5점 이상=5.0, 종합 매수 12점 이상=5.0, 종합 매도 6점 이상=5.0 */
 const CAP={sec:100,v:5,b:10,cs:6};
@@ -620,7 +621,7 @@ function renderRules(){
   const v=vs=>`<div class="vids">${vs.map(x=>`<a href="${esc(x[1])}" target="_blank" rel="noopener noreferrer">▶ ${esc(x[0])}</a>`).join("")}</div>`;
   const L=filt(D.stocks);
   const fams=[];D.catalog.strategies.forEach(c=>{let f=fams.find(x=>x.fam===c.fam);if(!f){f={fam:c.fam,list:[]};fams.push(f)}f.list.push(c)});
-  fams.forEach(f=>f.fit=f.list.some(c=>c.fit==="ok")?"ok":"hard");const FO=["brk","trend","dry","zone","rev","short"];fams.sort((a,b)=>(FO.indexOf(a.fam)+99*(FO.indexOf(a.fam)<0))-(FO.indexOf(b.fam)+99*(FO.indexOf(b.fam)<0)));
+  fams.forEach(f=>f.fit=f.list.some(c=>c.fit==="ok")?"ok":"hard");const FO=["brk","trend","dry","zone","rev","short","lead"];fams.sort((a,b)=>(FO.indexOf(a.fam)+99*(FO.indexOf(a.fam)<0))-(FO.indexOf(b.fam)+99*(FO.indexOf(b.fam)<0)));
   // 매수: 전략(묶음) 기준으로 신호를 모은 종목
   const famsOf=s=>[...new Set(s.signals.map(g=>g.fam||g.key))];
   const best=s=>Math.min(...s.signals.map(g=>GR[g.grade]));
