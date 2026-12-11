@@ -1766,6 +1766,7 @@ class LeadFirstBar(Strategy):
              "2등주·역배열·오후 추격매수·물타기 금지, 상한가 다음 날 +10% 넘게 뜬 종목은 쫓지 않는다"]
     BIG, NEWHI, VALX, MINVAL, WICK = 1.10, 120, 3.0, 1e10, 0.35
     STOP, TGT, HOLD, GAPSKIP, GAPOUT = 0.02, 0.05, 3, 0.01, True
+    LEADN, MODE = 0, "limit"  # LEADN: 같은 업종에서 +5% 이상 오른 종목 수(자기 포함) 하한 + 그중 1등, MODE: limit(다음 날 전일 종가) / close(당일 종가 오버나잇)
 
     def entry(self, B, i):
         if B.get("mkt", "KR") != "KR" or i < max(self.NEWHI, 61) + 1:
@@ -1783,6 +1784,11 @@ class LeadFirstBar(Strategy):
         rng = h[i] - l[i]
         if rng <= 0 or (h[i] - c[i]) / rng > self.WICK:
             return None
+        if self.LEADN and (B.get("lead") or {}).get(i, 0) < self.LEADN:
+            return None
+        if self.MODE == "close":
+            return {"stop": c[i] * (1 - self.STOP), "target": c[i] * (1 + self.TGT), "close": True,
+                    "note": f"첫 장대양봉 +{(c[i] / c[i - 1] - 1) * 100:.0f}% · 거래대금 {val / 1e8:,.0f}억 → 종가 매수, 내일 갭에 익절"}
         return {"stop": c[i] * (1 - self.STOP), "target": c[i] * (1 + self.TGT), "limit": c[i], "gapskip": self.GAPSKIP,
                 "note": f"첫 장대양봉 +{(c[i] / c[i - 1] - 1) * 100:.0f}% · 거래대금 {val / 1e8:,.0f}억 → 내일 {c[i]:,.0f}원 지정가"}
 
@@ -1825,6 +1831,8 @@ class HighPlay(LeadFirstBar):
                 continue
             if c[k] <= max(h[k - self.NEWHI:k]) or _val(B, k) < self.MINVAL:
                 return None
+            if self.LEADN and (B.get("lead") or {}).get(k, 0) < self.LEADN:
+                return None
             rest = range(k + 1, i + 1)
             if min(c[j] for j in rest) < c[k] or max(h[j] for j in rest) > c[k] * 1.2:
                 return None
@@ -1849,7 +1857,7 @@ class EpisodicPivot(Strategy):
              "손절 = 당일 저가, 손절폭이 평소 하루 변동폭(ADR)보다 크면 패스. 1회 손실 계좌 0.5%",
              "3일째 절반 익절 + 손절을 본전으로, 나머지는 종가가 10일선 아래로 마감하는 날"]
     entry_close = True
-    GAP, VX, HALF_DAY, EXIT = 0.10, 3.0, 3, "sma10"
+    GAP, VX, HALF_DAY, EXIT, LEADN = 0.10, 3.0, 3, "sma10", 0
 
     def entry(self, B, i):
         if i < 60 or None in (B["vol20"][i - 1], B["adr20"][i]):
@@ -1861,6 +1869,8 @@ class EpisodicPivot(Strategy):
             return None
         stop = b["l"]
         if c[i] <= stop or (c[i] - stop) / c[i] * 100 > B["adr20"][i]:
+            return None
+        if self.LEADN and (B.get("lead") or {}).get(i, 0) < self.LEADN:
             return None
         return {"stop": stop, "target": None, "note": f"갭 +{(b['o'] / c[i - 1] - 1) * 100:.0f}% · 거래량 {b['v'] / B['vol20'][i - 1]:.1f}배, 시가 위 마감"}
 

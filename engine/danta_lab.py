@@ -43,7 +43,8 @@ def load(items, count=800):
         except Exception:  # noqa: BLE001
             return None
     with ThreadPoolExecutor(8) as ex:
-        return [b for b in ex.map(one, items) if b]
+        got = list(ex.map(one, items))
+    return [(b, it["code"]) for b, it in zip(got, items) if b]
 
 
 def market_filters():
@@ -64,16 +65,42 @@ def variant(base, name, **kw):
 
 
 def variants():
+    """2차: 1차에서 손절 1~2%는 전부 손실 → 3~5%로, 업종 대장(LEADN) 조건과 종가 오버나잇 방식 추가"""
     out = []
-    for stop, tgt, hold, nh, gap in product((0.01, 0.02, 0.03), (0.03, 0.05, 0.07), (2, 3), (0, 120), (True, False)):
-        out.append(("lead1", dict(STOP=stop, TGT=tgt, HOLD=hold, NEWHI=nh, GAPOUT=gap),
-                    variant(S.LeadFirstBar, "v", STOP=stop, TGT=tgt, HOLD=hold, NEWHI=nh, GAPOUT=gap)))
-    for stop, tr, hold, dry in product((0.02, 0.03, 0.05), (1.0, 1.5, 2.0), (3, 5), (0.5, 0.7)):
-        out.append(("highplay", dict(STOP=stop, TR=tr, HOLD=hold, DRY=dry),
-                    variant(S.HighPlay, "v", STOP=stop, TR=tr, HOLD=hold, DRY=dry)))
-    for gap, vx, ex in product((0.07, 0.10), (2.0, 3.0), ("sma10", "d5")):
-        out.append(("ep", dict(GAP=gap, VX=vx, EXIT=ex), variant(S.EpisodicPivot, "v", GAP=gap, VX=vx, EXIT=ex)))
+    for mode, stop, tgt, nh, ld in product(("limit", "close"), (0.03, 0.05), (0.05, 0.07, 0.10), (0, 120), (0, 2, 3)):
+        kw = dict(MODE=mode, STOP=stop, TGT=tgt, HOLD=3, NEWHI=nh, LEADN=ld, GAPOUT=True)
+        out.append(("lead1", kw, variant(S.LeadFirstBar, "v", **kw)))
+    for stop, tr, hold, ld in product((0.05, 0.07), (1.5, 2.0), (5, 7), (0, 2)):
+        kw = dict(STOP=stop, TR=tr, HOLD=hold, DRY=0.5, LEADN=ld)
+        out.append(("highplay", kw, variant(S.HighPlay, "v", **kw)))
+    for gap, vx, ex, ld in product((0.07, 0.10), (3.0, 5.0), ("sma10", "d5"), (0, 2)):
+        kw = dict(GAP=gap, VX=vx, EXIT=ex, LEADN=ld)
+        out.append(("ep", kw, variant(S.EpisodicPivot, "v", **kw)))
     return out
+
+
+def mark_leaders(Bs, codes):
+    """업종 대장: 그날 같은 업종에서 +5% 이상 오른 종목 수, 그중 상승률 1등인 종목의 그날 인덱스에 기록"""
+    try:
+        sec = universe.kr_sectors(print, codes)
+    except Exception as e:  # noqa: BLE001
+        print("업종 실패", e)
+        return 0
+    day = {}
+    for B, code in zip(Bs, codes):
+        sc = (sec.get(code) or (None,))[0]
+        if not sc:
+            continue
+        c = B["c"]
+        for k in range(1, len(c)):
+            if c[k - 1] and c[k] / c[k - 1] >= 1.05:
+                day.setdefault((sc, B["bars"][k]["d"]), []).append((c[k] / c[k - 1], id(B), k))
+    by = {id(B): B for B in Bs}
+    for lst in day.values():
+        lst.sort(reverse=True)
+        _, bid, k = lst[0]
+        by[bid].setdefault("lead", {})[k] = len(lst)
+    return len({c for c in codes if sec.get(c)})
 
 
 def summarize(trs):
@@ -94,7 +121,10 @@ def summarize(trs):
 def main():
     t0 = time.time()
     items = pool()
-    Bs = load(items)
+    pairs = load(items)
+    Bs = [b for b, _ in pairs]
+    nsec = mark_leaders(Bs, [c for _, c in pairs])
+    print(f"업종 매핑 {nsec}개")
     mf = market_filters()
     dates = sorted(mf)
     print(f"종목 {len(Bs)}개 / 후보 {len(items)}개, 지수 {len(mf)}일, {time.time() - t0:.0f}초")
