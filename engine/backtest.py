@@ -12,6 +12,16 @@ def run(B, strat, cost_pct=0.25, start=210):
             continue
         close = sig.get("close", strat.entry_close)
         entry = B["c"][i] if close else bars[i + 1]["o"]
+        fill_open = True
+        if sig.get("limit"):  # 다음 날 지정가: 저가가 닿아야 체결, 시가가 더 낮으면 시가
+            nb, lim = bars[i + 1], sig["limit"]
+            if sig.get("gapskip") is not None and nb["o"] <= B["c"][i] * (1 - sig["gapskip"]):
+                i += 1
+                continue
+            if nb["l"] > lim:
+                i += 1
+                continue
+            entry, fill_open, close = min(nb["o"], lim), nb["o"] <= lim, False
         if sig.get("buy_k"):  # 변동성 돌파: 다음 날 시가 + K를 뚫어야 체결
             entry = bars[i + 1]["o"] + sig["buy_k"]
             if bars[i + 1]["h"] < entry:
@@ -27,7 +37,7 @@ def run(B, strat, cost_pct=0.25, start=210):
             rr = (tgt - B["c"][i]) / (B["c"][i] - sig["stop"]) if B["c"][i] > sig["stop"] else 1.5
             tgt = entry + rr * r0
         tr = {"entry": entry, "stop": sig["stop"], "target": tgt, "r0": r0, "in_idx": i if close else i + 1, "parts": [], "half_px": sig.get("half_px"), "sub": sig.get("sub"),
-              "exit5": sig.get("exit5", False), "t2": sig.get("target2")}
+              "exit5": sig.get("exit5", False), "t2": sig.get("target2"), "fill_open": fill_open}
         reg = regime(B, i)
         above200 = B["sma200"][i] is not None and B["c"][i] > B["sma200"][i]
         out = None

@@ -1,0 +1,40 @@
+name: 단타 규칙 실험 (통계만)
+
+on:
+  # 사이트 갱신과 무관. 실험 코드가 바뀔 때만 한 번 돌고, 종목 이름 없는 통계만 lab/ 에 남깁니다.
+  push:
+    paths:
+      - engine/danta_lab.py
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: danta-lab
+  cancel-in-progress: true
+
+jobs:
+  lab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: 무료 조건 확인 (공개 저장소일 때만 실행)
+        run: |
+          if [ "${{ github.event.repository.private }}" = "true" ]; then
+            echo "::error::비공개 저장소에서는 실험을 돌리지 않아요 (무료 유지)"; exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python engine/danta_lab.py
+      - name: 결과 저장
+        run: |
+          git config user.name "danta-lab"
+          git config user.email "danta-lab@users.noreply.github.com"
+          git add lab/danta_result.json
+          git commit -m "단타 실험 결과 [skip ci]" || exit 0
+          git pull --rebase -q && git push

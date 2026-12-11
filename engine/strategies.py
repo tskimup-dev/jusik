@@ -1733,6 +1733,152 @@ class KChikou(Strategy):
 
 
 # ── 7차 정리: 전략 34개 → 매매법 12개 (같은 생각끼리 합침, 신호 판단 코드는 그대로 '변형'으로 씀) ──
+
+# ───────── 주도주 단타 (14차: 유튜브 23편 공통 규칙) ─────────
+_LEAD_V = [("부자회사원 · 홍인기 단타전략", YT + "PmDiHEceHDg"), ("대왕개미 홍인기 · 100만원 단타", YT + "aCn1jpHdrAk"),
+           ("홍인기 · 안정적인 단타 오디오북", YT + "DvKQhn9ZtGc"), ("홍인기 · 단타 기초", YT + "ozCjEBgeUiQ"),
+           ("홍인기 · 단타 기법 총정리", YT + "qBchP3YNSZw"), ("홍인기 · 대박 종목", YT + "j6A7Kf9WYXs"),
+           ("홍인기 · 매매 타이밍", YT + "YsY_IM-EOdE"), ("주식단테 · 시초가 단타", YT + "WwqDWLDxvt0"),
+           ("대장주 차트분석 2026-12-06", YT + "J82rPpUBcOY")]
+_HP_V = [("고가놀이 패턴", YT + "BrNbkPJRsKY"), ("마하세븐 스캘핑", YT + "cF3vDAX-QYM"), ("마하세븐 매매기법", YT + "yv545c1KkOQ"),
+         ("미너비니 VCP", YT + "Yg4vYGL4WWg")]
+_EP_V = [("쿨라매기 · 경비원 1억 달러", YT + "oMjmyRe0eF0"), ("쿨라매기 · 스웨덴 전설 한국 대입", YT + "7hbyl36UfgQ"),
+         ("시가 90분 원캔들", YT + "qNcBzk4zzdU"), ("9~10시 1시간 매매", YT + "pGg_JBGLbdI")]
+
+
+def _val(B, k):
+    return B["c"][k] * B["v"][k]
+
+
+def _avg_val(B, i, n=20):
+    xs = [_val(B, k) for k in range(max(0, i - n), i)]
+    return sum(xs) / len(xs) if xs else 0
+
+
+class LeadFirstBar(Strategy):
+    fit_why = "전날 종가에 지정가 예약 → 낮에 체결되면 손절·익절도 예약주문, 3일째 정리"
+    key, short = "lead1", "주도주 첫 장대양봉 다음 날"
+    name = "주도주 첫 장대양봉 → 다음 날 전일 종가 눌림 매수 (홍인기)"
+    videos = _LEAD_V
+    rules = ["기준 캔들: 거래대금이 평소 3배·100억 이상 터지며 +10% 이상 오른 '처음' 장대양봉, 6개월 고점을 종가로 돌파, 윗꼬리 짧게",
+             "다음 날 전일 종가에 지정가 매수 (돌파 자리가 지지가 되는지 확인). 시초가가 1% 넘게 갭하락하면 사지 않는다",
+             "손절: 전일 종가 −2% (짧게) · 익절: +5% · 늦어도 3일째 종가에 정리 (장대양봉 2일 뒤는 보내준다)",
+             "2등주·역배열·오후 추격매수·물타기 금지, 상한가 다음 날 +10% 넘게 뜬 종목은 쫓지 않는다"]
+    BIG, NEWHI, VALX, MINVAL, WICK = 1.10, 120, 3.0, 1e10, 0.35
+    STOP, TGT, HOLD, GAPSKIP, GAPOUT = 0.02, 0.05, 3, 0.01, True
+
+    def entry(self, B, i):
+        if B.get("mkt", "KR") != "KR" or i < max(self.NEWHI, 61) + 1:
+            return None
+        c, h, l = B["c"], B["h"], B["l"]
+        if not c[i - 1] or c[i] / c[i - 1] < self.BIG:
+            return None
+        if self.NEWHI and c[i] <= max(h[i - self.NEWHI:i]):
+            return None
+        if any(c[k - 1] and c[k] / c[k - 1] >= self.BIG for k in range(i - 60, i)):
+            return None
+        val = _val(B, i)
+        if val < self.MINVAL or val < self.VALX * _avg_val(B, i):
+            return None
+        rng = h[i] - l[i]
+        if rng <= 0 or (h[i] - c[i]) / rng > self.WICK:
+            return None
+        return {"stop": c[i] * (1 - self.STOP), "target": c[i] * (1 + self.TGT), "limit": c[i], "gapskip": self.GAPSKIP,
+                "note": f"첫 장대양봉 +{(c[i] / c[i - 1] - 1) * 100:.0f}% · 거래대금 {val / 1e8:,.0f}억 → 내일 {c[i]:,.0f}원 지정가"}
+
+    def update(self, B, j, tr):
+        b = B["bars"][j]
+        if j == tr["in_idx"] and not tr.get("fill_open"):
+            if b["l"] <= tr["stop"]:
+                return (tr["stop"], "손절")
+            if j - tr["in_idx"] >= self.HOLD - 1:
+                return (B["c"][j], f"{self.HOLD}일째 정리")
+            return None
+        if self.GAPOUT and j > tr["in_idx"] and b["o"] <= B["c"][j - 1] * 0.99:
+            return (b["o"], "시초가 갭하락 매도")
+        r = _stop_target_exit(B, j, tr)
+        if r:
+            return r
+        if j - tr["in_idx"] >= self.HOLD - 1:
+            return (B["c"][j], f"{self.HOLD}일째 정리")
+        return None
+
+
+class HighPlay(LeadFirstBar):
+    fit_why = "일봉 종가로 패턴 확인 → 기준봉 종가에 지정가 예약, 손절·익절 예약주문"
+    key, short = "highplay", "고가놀이"
+    name = "고가놀이: 거래량 폭발 기준봉 위에서 쉬는 종목 → 기준봉 종가 매수 (마하세븐·미너비니)"
+    videos = _HP_V
+    rules = ["기준봉: 전날보다 거래량 5배 이상, +10% 이상, 40일 신고가 장대양봉",
+             "그 뒤 3~7일 동안 종가가 기준봉 종가를 한 번도 깨지 않고, 거래량은 기준봉의 절반 이하로 마름 (조정 때 거래량 감소 = 파는 사람 없음)",
+             "기준봉 종가 +1%에 지정가 매수, 손절: 기준봉 종가 −3% (깨지면 바로), 익절: 손절폭의 1.5배, 5일 안에 정리",
+             "거래량이 늘어난 음봉이 나오면 사지 않는다"]
+    BIG, VOLX, NEWHI, RMIN, RMAX, DRY, MINVAL = 1.10, 5.0, 40, 3, 7, 0.5, 5e9
+    STOP, TR, HOLD, GAPOUT = 0.03, 1.5, 5, False
+
+    def entry(self, B, i):
+        if B.get("mkt", "KR") != "KR" or i < 70:
+            return None
+        c, h, v = B["c"], B["h"], B["v"]
+        for k in range(i - self.RMIN, i - self.RMAX - 1, -1):
+            if not (c[k - 1] and c[k] / c[k - 1] >= self.BIG and v[k - 1] and v[k] >= self.VOLX * v[k - 1]):
+                continue
+            if c[k] <= max(h[k - self.NEWHI:k]) or _val(B, k) < self.MINVAL:
+                return None
+            rest = range(k + 1, i + 1)
+            if min(c[j] for j in rest) < c[k] or max(h[j] for j in rest) > c[k] * 1.2:
+                return None
+            if sum(v[j] for j in rest) / len(rest) > self.DRY * v[k]:
+                return None
+            if any(v[j] > v[j - 1] * 1.5 and c[j] < B["bars"][j]["o"] for j in rest):
+                return None
+            lim = c[k] * 1.01
+            stop = c[k] * (1 - self.STOP)
+            return {"stop": stop, "target": lim + self.TR * (lim - stop), "limit": lim, "gapskip": None,
+                    "note": f"{i - k}일 전 기준봉 +{(c[k] / c[k - 1] - 1) * 100:.0f}% 위에서 쉬는 중 → {lim:,.0f}원 지정가"}
+        return None
+
+
+class EpisodicPivot(Strategy):
+    fit, fit_why = "hard", "뉴스 갭 당일 종가 판단은 가능, 원래 규칙(첫 5분봉 고점 돌파)은 장중 대응"
+    key, short = "ep", "뉴스 갭 (EP)"
+    name = "쿨라매기 에피소딕 피봇: 큰 뉴스 갭상승 + 거래량 폭발이 하루 종일 버틴 날"
+    videos = _EP_V
+    rules = ["시가가 전날보다 10% 이상 갭상승 + 거래량 평소 3배 이상 (진짜 뉴스)",
+             "갭을 메우지 않고 시가 위·당일 범위 위쪽에서 마감 (원래는 첫 5분봉 고점 돌파 때 매수, 못 넘으면 안 산다)",
+             "손절 = 당일 저가, 손절폭이 평소 하루 변동폭(ADR)보다 크면 패스. 1회 손실 계좌 0.5%",
+             "3일째 절반 익절 + 손절을 본전으로, 나머지는 종가가 10일선 아래로 마감하는 날"]
+    entry_close = True
+    GAP, VX, HALF_DAY, EXIT = 0.10, 3.0, 3, "sma10"
+
+    def entry(self, B, i):
+        if i < 60 or None in (B["vol20"][i - 1], B["adr20"][i]):
+            return None
+        b, c = B["bars"][i], B["c"]
+        if not c[i - 1] or b["o"] < c[i - 1] * (1 + self.GAP) or b["v"] < self.VX * B["vol20"][i - 1]:
+            return None
+        if c[i] < b["o"] or c[i] < b["l"] + 0.5 * (b["h"] - b["l"]):
+            return None
+        stop = b["l"]
+        if c[i] <= stop or (c[i] - stop) / c[i] * 100 > B["adr20"][i]:
+            return None
+        return {"stop": stop, "target": None, "note": f"갭 +{(b['o'] / c[i - 1] - 1) * 100:.0f}% · 거래량 {b['v'] / B['vol20'][i - 1]:.1f}배, 시가 위 마감"}
+
+    def update(self, B, j, tr):
+        r = _stop_target_exit(B, j, tr)
+        if r:
+            return r
+        held = j - tr["in_idx"]
+        if not tr.get("half") and held >= self.HALF_DAY and B["c"][j] > tr["entry"]:
+            tr["half"] = True
+            tr["parts"].append((0.5, B["c"][j]))
+            tr["stop"] = max(tr["stop"], tr["entry"])
+        if self.EXIT == "sma10" and held >= 1 and B["sma10"][j] and B["c"][j] < B["sma10"][j]:
+            return (B["c"][j], "10일선 종가 이탈")
+        if self.EXIT == "d5" and held >= 5:
+            return (B["c"][j], "5일 정리")
+        return None
+
 class Group(Strategy):
     """같은 생각의 전략 여러 개를 하나로: 변형 중 먼저 맞는 신호 1개를 쓰고, 청산은 그 변형의 규칙대로"""
 
