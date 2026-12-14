@@ -31,8 +31,11 @@ def naver_daily(code, count):
     for item in re.findall(r'data="([^"]+)"', r.text):
         d, o, h, l, c, v = item.split("|")
         if float(c) > 0 and float(h) > 0:
-            o = float(o) or float(c)
-            bars.append({"d": d, "o": o, "h": float(h), "l": float(l), "c": float(c), "v": float(v)})
+            c_, o = float(c), float(o) or float(c)
+            h_, l_ = max(float(h), o, c_), float(l)
+            if l_ <= 0 or l_ > min(o, c_):  # 저가 0(거래정지일 등)·뒤집힌 값 보정
+                l_ = min(o, c_)
+            bars.append({"d": d, "o": o, "h": h_, "l": l_, "c": c_, "v": float(v)})
     if len(bars) < 20:
         raise ValueError("네이버 데이터 부족")
     return bars

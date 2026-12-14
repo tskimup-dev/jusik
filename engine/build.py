@@ -124,10 +124,9 @@ def money_scores(stocks, pools, smart):
         rsv = rs_value(mr)
         pct = round(bisect.bisect_left(pl["rs"], rsv) / max(1, len(pl["rs"])) * 100) if rsv is not None else 0
         sc, why = 0, []
+        # 16차 점검: 상대강도는 3년 동안 다음 5일 수익을 못 맞힘(최근 3개월은 반대) → 3점에서 1점으로
         if pct >= 80:
-            sc += 3; why.append(f"상대강도 상위 {100 - pct}% +3")
-        elif pct >= 70:
-            sc += 2; why.append(f"상대강도 상위 {100 - pct}% +2")
+            sc += 1; why.append(f"상대강도 상위 {100 - pct}% +1")
         if mr["surge"] >= 2:
             sc += 2; why.append(f"거래대금 {mr['surge']:.1f}배 급증 +2")
         rank = bisect.bisect_left([-x for x in pl["val"]], -mr["val5"]) + 1 if pl["val"] else 999
@@ -141,8 +140,8 @@ def money_scores(stocks, pools, smart):
                 sc += 2; why.append("외국인·기관 순매수 우위 +2" if net else "외국인·기관 순매수 상위 +2")
             if fl and fl.get("cum", 0) > 0:
                 sc += 1; why.append("20일 누적 순매수 +1")
-        if mr["near"]:
-            sc += 1; why.append("52주 고가 15% 이내 +1")
+        if mr["near"]:  # 16차 점검: 3년(최근 3개월 제외) 다음 5일 +0.33%p로 가장 나았음 → 2점
+            sc += 2; why.append("52주 고가 15% 이내 +2")
         s["money"] = {"score": min(sc, 10), "rs": pct, "surge": mr["surge"], "why": why}
 
 

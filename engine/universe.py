@@ -198,6 +198,8 @@ def collect(sizes, log):
         if not n or cat not in CATS:
             continue
         items, src = _naver_list(NAVER.get(cat, []), "KR" if cat.startswith("kr") else "US", n)
+        if items and cat.startswith("kr"):  # 발굴 목록에도 보통주만 (ETN·인버스·레버리지·우선주·스팩 제외)
+            items = [x for x in items if is_common_kr(x.get("name", ""))]
         if items:
             res[cat] = items
             log(f"[발굴] {CATS[cat]}: 네이버({src}) {len(items)}개")
@@ -209,6 +211,8 @@ def collect(sizes, log):
                 src = "네이버 종목 페이지 계산"
             else:
                 items, src = yahoo(cat, n), "야후"
+            if cat.startswith("kr"):
+                items = [x for x in items if is_common_kr(x.get("name", ""))]
             res[cat] = items
             log(f"[발굴] {CATS[cat]}: {src} {len(items)}개")
         except Exception as e:  # noqa: BLE001
@@ -306,7 +310,8 @@ def index_members(cfg, log):
 
 
 SCAN_GROUPS = ("코스피 전체", "코스닥 전체", "S&P400")  # 훑기만 하고 신호가 있을 때만 남기는 그룹
-_NOT_COMMON = ("ETF", "ETN", "KODEX", "TIGER", "ACE ", "SOL ", "RISE ", "KBSTAR", "HANARO", "ARIRANG", "PLUS ", "KIWOOM", "스팩", "기업인수목적")
+_NOT_COMMON = ("ETF", "ETN", "KODEX", "TIGER", "ACE ", "SOL ", "RISE ", "KBSTAR", "HANARO", "ARIRANG", "PLUS ", "KIWOOM", "스팩", "기업인수목적",
+               "인버스", "레버리지", "2X", "3X", "선물", "(H)", "TRUE ", "QV ", "신한 ", "미래에셋 ", "한투 ", "삼성 인버스", "KB ", "N2 ", "대신 ", "메리츠 ", "하나 ", "키움 ", "NH ")
 
 
 def is_common_kr(name):

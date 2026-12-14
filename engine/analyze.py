@@ -206,6 +206,9 @@ def pre_signal(B, i, mkt, flow_cum=None, chg20=None):
             "chase": _r(trig * 1.02, mkt), "why": why}
 
 
+MAX_STOP_PCT = 15
+
+
 def analyze(item, B, pf, flow, mkt_ok, tags=()):
     mkt = item.get("market", "KR")
     i = len(B["c"]) - 1
@@ -223,6 +226,27 @@ def analyze(item, B, pf, flow, mkt_ok, tags=()):
             div = f"20일 {chg20:+.1f}% 상승 중 외인+기관 순매도 → 분배 가능성"
     raw = [(s, s.entry(B, i)) for s in ALL]
     raw = [(s, x) for s, x in raw if x]
+    # 안전장치(16차 점검): ① 가격 데이터 이상(하루 ±30% 제한을 넘는 일봉 = 수정주가 누락) 최근 120일 안에 있으면 매수 신호 없음
+    #                    ② 손절이 15% 넘게 먼 신호는 버림 (3년 검증: 20% 넘는 손절은 손실, 데이터 오류로 −76% 손절도 나왔음)
+    data_bad = None
+    if mkt == "KR":
+        for k in range(max(1, i - 119), i + 1):
+            p0 = c[k - 1]
+            if p0 and (B["l"][k] < p0 * 0.69 or B["h"][k] > p0 * 1.31):
+                data_bad = B["bars"][k]["d"]
+                break
+    dropped = []
+    if data_bad:
+        dropped = [f"{s.short}: 가격 데이터 이상({data_bad} 일봉이 ±30% 제한 밖 — 액면분할·감자 미반영 가능)" for s, _ in raw]
+        raw = []
+    keep = []
+    for s, x in raw:
+        e0 = x.get("limit") or c[i]
+        if e0 > 0 and (e0 - x["stop"]) / e0 * 100 > MAX_STOP_PCT:
+            dropped.append(f"{x.get('sub_name', s.short)}: 손절폭 {(e0 - x['stop']) / e0 * 100:.0f}% > {MAX_STOP_PCT}%")
+            continue
+        keep.append((s, x))
+    raw = keep
     n_fam = len({s.fam() for s, _ in raw})
     sigs = []
     for s, x in raw:
@@ -252,7 +276,7 @@ def analyze(item, B, pf, flow, mkt_ok, tags=()):
         "vp": {k: _r(v, mkt) for k, v in vp.items()} if vp else None,
         "box": {"top": _r(box["top"], mkt), "bot": _r(box["bot"], mkt)} if box else None,
         "flow": {"cum": flow_cum, "div": div, "days": [list(f) for f in flow[:10]]} if flow else None,
-        "signals": sigs,
+        "signals": sigs, "dropped": dropped[:6], "data_bad": data_bad,
         "chart": {"d": [b["d"] for b in B["bars"][lo:]], "o": [round(b["o"], 4) for b in B["bars"][lo:]],
                   "h": ser("h"), "l": ser("l"), "c": ser("c"), "v": ser("v"),
                   "sma20": ser("sma20"), "sma60": ser("sma60"), "sma200": ser("sma200")},
