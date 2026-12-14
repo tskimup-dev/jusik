@@ -1891,6 +1891,93 @@ class EpisodicPivot(Strategy):
             return (B["c"][j], "5일 정리")
         return None
 
+
+# ───────── 15차: 차트·수급 영상 (볼린저 바닥 · 장대양봉 허리 지지 2차 상승) ─────────
+def _bb_low(B, n, k=2.0):
+    key = f"_bbl{n}"
+    if key not in B:
+        from ind import sma as _sma, stdev as _sd
+        m, sd = _sma(B["c"], n), _sd(B["c"], n)
+        B[key] = [None if a is None or b is None else a - k * b for a, b in zip(m, sd)]
+    return B[key]
+
+
+class BBFloor(Strategy):
+    fit_why = "일봉 종가로 확인 → 다음 날 시가 매수, 손절·목표 예약주문"
+    key, short = "bbfloor", "볼린저 바닥 (5·60 하한선)"
+    name = "볼린저 바닥: 5일 하한선이 60일 하한선 밑으로 빠진 뒤, 양봉 몸통이 60일 하한선을 뚫고 올라올 때"
+    videos = [("슈퍼개미 상한가 차트패턴 (볼린저 5·60)", YT + "8PTDYXzv5cE")]
+    rules = ["볼린저 밴드 5일(2σ) 하한선이 60일(2σ) 하한선 아래로 내려간 적이 최근 10일 안에 있음 (단기 급락)",
+             "오늘 양봉의 시가는 60일 하한선 아래, 종가는 위 (몸통으로 돌파. 갭으로 뜬 건 제외)",
+             "손절: 최근 5일 최저가 아래 · 목표: 손절폭 2배 · 10일 안에 안 되면 정리"]
+    HOLD, TR = 10, 2.0
+
+    def entry(self, B, i):
+        if i < 70:
+            return None
+        l5, l60 = _bb_low(B, 5), _bb_low(B, 60)
+        b, c = B["bars"][i], B["c"]
+        if l60[i] is None or not (b["o"] < l60[i] < c[i] and c[i] > b["o"]):
+            return None
+        if not any(l5[k] is not None and l60[k] is not None and l5[k] < l60[k] for k in range(i - 10, i)):
+            return None
+        stop = min(B["l"][i - 4:i + 1]) * 0.995
+        if c[i] <= stop:
+            return None
+        return {"stop": stop, "target": c[i] + self.TR * (c[i] - stop), "note": f"60일 하한선 {l60[i]:,.0f} 몸통 돌파"}
+
+    def update(self, B, j, tr):
+        r = _stop_target_exit(B, j, tr)
+        if r:
+            return r
+        if j - tr["in_idx"] >= self.HOLD:
+            return (B["c"][j], f"{self.HOLD}일 정리")
+        return None
+
+
+class WaistHold(Strategy):
+    fit_why = "일봉 종가로 확인 → 다음 날 시가 매수, 손절·목표 예약주문"
+    key, short = "waist", "장대양봉 허리 지지 2차 상승"
+    name = "수급 장대양봉(거래량 폭발) 뒤 거래량이 줄며 몸통 절반(허리)을 지키다 다시 고개 들 때 (2차 상승)"
+    videos = [("거래량 확실하게 이해 (허리 지지)", YT + "cr1Imugb2gg"), ("거래량 보는 법 (눌림 거래량 감소)", YT + "Ab9vMgC--H8"),
+              ("종목선정 1순위 수급 (뛰어넘는 거래량)", YT + "ERl0YbpoaCc"), ("수급=거래량 · 2차 급등", YT + "5P-WRlCmbIs")]
+    rules = ["기준봉: 평소(20일 평균)보다 거래량 3배 이상, +7% 이상 장대양봉 (몸통 5% 이상)",
+             "그 뒤 3~12일 동안 저가가 기준봉 몸통 절반(허리)을 깨지 않고, 거래량은 기준봉의 60% 이하로 줄어듦 (물량 소화)",
+             "오늘 양봉으로 전날 고가를 넘으면 다음 날 시가 매수 · 손절: 허리 −2% · 목표: 기준봉 고가 + (고가−허리) · 10일 정리"]
+    HOLD = 10
+
+    def entry(self, B, i):
+        if i < 40:
+            return None
+        c, o, h, l, v = B["c"], B.get("o") or [b["o"] for b in B["bars"]], B["h"], B["l"], B["v"]
+        B["o"] = o
+        if not (c[i] > o[i] and c[i] > h[i - 1]):
+            return None
+        for k in range(i - 3, i - 13, -1):
+            v20 = B["vol20"][k - 1]
+            if not v20 or not c[k - 1] or c[k] / c[k - 1] < 1.07 or (c[k] - o[k]) / o[k] < 0.05 or v[k] < 3 * v20:
+                continue
+            waist = (o[k] + c[k]) / 2
+            rest = range(k + 1, i)
+            if min(l[j] for j in rest) < waist or max(h[j] for j in rest) > h[k] * 1.1:
+                return None
+            if sum(v[j] for j in rest) / len(rest) > 0.6 * v[k]:
+                return None
+            stop = waist * 0.98
+            if c[i] <= stop:
+                return None
+            return {"stop": stop, "target": max(h[k] + (h[k] - waist), c[i] + 1.5 * (c[i] - stop)),
+                    "note": f"{i - k}일 전 기준봉(거래량 {v[k] / v20:.0f}배) 허리 {waist:,.0f} 지지 후 재상승"}
+        return None
+
+    def update(self, B, j, tr):
+        r = _stop_target_exit(B, j, tr)
+        if r:
+            return r
+        if j - tr["in_idx"] >= self.HOLD:
+            return (B["c"][j], f"{self.HOLD}일 정리")
+        return None
+
 class Group(Strategy):
     """같은 생각의 전략 여러 개를 하나로: 변형 중 먼저 맞는 신호 1개를 쓰고, 청산은 그 변형의 규칙대로"""
 
@@ -1924,7 +2011,7 @@ class Group(Strategy):
         return SUB[tr.get("sub") or self.members[0].key].update(B, j, tr)
 
 
-MEMBERS = [LeadFirstBar(), HighPlay(), Turtle20(), Turtle55(), MACross(), Qullamaggie(), PatrickBox(), ICTSweep(), KangPullback(),
+MEMBERS = [LeadFirstBar(), HighPlay(), BBFloor(), WaistHold(), Turtle20(), Turtle55(), MACross(), Qullamaggie(), PatrickBox(), ICTSweep(), KangPullback(),
            MA20Turn(), Kojiro(), Livermore(), ONeilBase(), BollingerW(), BollingerSqueeze(), Emmanuel(), KimNewHigh(), CloseBet(),
            LarryVB(), OrderBlock(), SMCZone(), GoldenMid(), EnvelopePull(), SupportBreakHold(), DryPullback(), CandleSetup(), LeeTrend(),
            VolumeMFI(), TylerPivot(), RaschkeMACD(), CCI100(), CloudBounce(), StochPull(), HeikinPull(), LeadMACD(), ConnorsRSI2(),

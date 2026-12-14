@@ -48,6 +48,11 @@ def load(items, count=800):
                 return None
             B = prepare(bars)
             B["mkt"] = "KR"
+            B["code"] = it["code"]
+            c, h, l = B["c"], B["h"], B["l"]
+            bad = [i for i in range(1, len(c)) if c[i - 1] and (l[i] < c[i - 1] * 0.69 or h[i] > c[i - 1] * 1.31)]
+            B["bad"] = bad
+            B["tainted"] = {bars[i]["d"] for b0 in bad for i in range(b0, min(len(bars), b0 + 120))}
             return B
         except Exception:  # noqa: BLE001
             return None
@@ -127,11 +132,17 @@ def main():
     for g in S.ALL:
         trs = []
         for B in Bs:
-            trs += [t for t in backtest.run(B, g, COST) if t["why"] != "보유중"]
+            for t in backtest.run(B, g, COST):
+                if t["why"] != "보유중":
+                    t["taint"] = t["sig_d"] in B["tainted"]
+                    trs.append(t)
         for t in trs:
             t["ph"] = ph_of(t["sig_d"])
+        clean = [t for t in trs if not t["taint"] and t["risk"] < 15]
         row = {"all": summ(trs), "last6m": summ([t for t in trs if t["sig_d"] >= cut6]),
-               "last3m": summ([t for t in trs if t["sig_d"] >= cut3])}
+               "last3m": summ([t for t in trs if t["sig_d"] >= cut3]),
+               "clean_all": summ(clean), "clean_3m": summ([t for t in clean if t["sig_d"] >= cut3]),
+               "taint_all": summ([t for t in trs if t["taint"]])}
         row["by_phase"] = {p: summ([t for t in trs if t["ph"] == p]) for p in ("방어", "보통", "공격", "과열")}
         row["by_phase_3m"] = {p: summ([t for t in trs if t["ph"] == p and t["sig_d"] >= cut3]) for p in ("방어", "보통", "공격", "과열")}
         row["by_risk"] = {k: summ([t for t in trs if lo <= t["risk"] < hi]) for k, lo, hi in
@@ -140,13 +151,34 @@ def main():
         for t in trs:
             subs.setdefault(t.get("sub") or "?", []).append(t)
         row["by_sub_3m"] = {k: summ([t for t in v if t["sig_d"] >= cut3]) for k, v in subs.items()}
+        row["by_sub_all"] = {k: summ(v) for k, v in subs.items()}
+        row["by_sub_clean"] = {k: summ([t for t in v if not t["taint"] and t["risk"] < 15]) for k, v in subs.items()}
+        row["by_sub_6m"] = {k: summ([t for t in v if t["sig_d"] >= cut6]) for k, v in subs.items()}
         row["by_sub_def"] = {k: summ([t for t in v if t["ph"] == "방어"]) for k, v in subs.items()}
         groups[g.key] = row
         a = row["all"]
         print(g.key, a.get("n"), a.get("avgR"), "| 3m", row["last3m"].get("n"), row["last3m"].get("avgR"), f"{time.time() - t0:.0f}s")
 
+    # 2b) 새 영상 규칙 단독 검증
+    extra = {}
+    for key in ("bbfloor", "waist", "highplay"):
+        st_ = S.SUB[key]
+        trs = []
+        for B in Bs:
+            for t in backtest.run(B, st_, COST):
+                if t["why"] != "보유중":
+                    t["taint"] = t["sig_d"] in B["tainted"]
+                    t["ph"] = ph_of(t["sig_d"])
+                    trs.append(t)
+        clean = [t for t in trs if not t["taint"] and t["risk"] < 15]
+        extra[key] = {"all": summ(trs), "clean": summ(clean), "last6m": summ([t for t in clean if t["sig_d"] >= cut6]),
+                      "last3m": summ([t for t in clean if t["sig_d"] >= cut3]),
+                      "by_phase": {p: summ([t for t in clean if t["ph"] == p]) for p in ("방어", "보통", "공격", "과열")}}
+        print("new", key, extra[key]["clean"], f"{time.time() - t0:.0f}s")
+
     # 4) 다음 5일 초과수익 (최근 250거래일)
     fw = {"nfam": {}, "group": {}, "os_phase": {}, "rs": {}, "nfam_3m": {}, "group_3m": {}}
+    acc_comp = None  # noqa: F841
     date_ret = {}
     rows = []
     for B in Bs:
@@ -165,22 +197,38 @@ def main():
                 if x:
                     fams.add(g.key)
                     os_ = os_ or (x.get("sub") in OVERSOLD)
+            for key in ("bbfloor", "waist"):
+                if S.SUB[key].entry(B, i):
+                    fams.add("new:" + key)
+            val = [B["c"][k] * B["v"][k] for k in range(max(0, i - 49), i + 1)]
+            surge = (sum(val[-5:]) / 5) / (sum(val) / len(val)) if sum(val) else 0
+            comps = set()
+            if surge >= 2:
+                comps.add("거래대금 급증")
+            if c[i] >= max(B["h"][max(0, i - 249):i + 1]) * 0.85:
+                comps.add("52주 고가 15% 이내")
+            if B["sma50"][i] and c[i] > B["sma50"][i]:
+                comps.add("50일선 위")
+            B.setdefault("_fwd", {})[d] = f5
             r63 = (c[i] / c[i - 63] - 1) * 100 if c[i - 63] else None
             r126 = (c[i] / c[i - 126] - 1) * 100 if c[i - 126] else None
-            rows.append((d, f5, fams, os_, None if r63 is None or r126 is None else r63 * 2 + r126))
+            rows.append((d, f5, fams, os_, None if r63 is None or r126 is None else r63 * 2 + r126, comps))
     base = {d: sum(v) / len(v) for d, v in date_ret.items()}
     rs_by_date = {}
-    for d, f5, fams, os_, rs in rows:
+    for d, f5, fams, os_, rs, _c in rows:
         if rs is not None:
             rs_by_date.setdefault(d, []).append(rs)
     for v in rs_by_date.values():
         v.sort()
     import bisect
     acc = {k: {} for k in fw}
-    for d, f5, fams, os_, rs in rows:
+    acc["comp"] = {}
+    for d, f5, fams, os_, rs, comps in rows:
+        for cp in comps:
+            acc["comp"].setdefault(cp + ("·최근3개월" if d >= cut3 else "·그전"), []).append(f5 - base[d])
         ex = f5 - base[d]
         recent = d >= cut3
-        k = str(min(len(fams), 3))
+        k = str(min(len([f for f in fams if not f.startswith("new:")]), 3))
         acc["nfam"].setdefault(k, []).append(ex)
         if recent:
             acc["nfam_3m"].setdefault(k, []).append(ex)
@@ -197,10 +245,53 @@ def main():
             b = "상위20%" if pct >= 80 else ("하위20%" if pct < 20 else "중간")
             acc["rs"].setdefault(b + ("·최근3개월" if recent else "·그전"), []).append(ex)
     fw = {k: {kk: fwd_summ(vv) for kk, vv in v.items()} for k, v in acc.items()}
+    # 5) 외국인+기관 순매수(네이버 투자자별, 시총 상위 300종목·80일) → 다음 5일 초과수익
+    flow_acc = {}
+    top = [B for B in Bs if B["code"] in {it["code"] for it in items[:300]}]
+
+    def frgn(code):
+        from bs4 import BeautifulSoup
+        import re as _re
+        out = []
+        for page in (1, 2, 3, 4):
+            try:
+                r = data._get(f"https://finance.naver.com/item/frgn.naver?code={code}&page={page}")
+                r.encoding = "euc-kr"
+                soup = BeautifulSoup(r.text, "html.parser")
+                for tr in soup.select("table.type2 tr"):
+                    tds = [td.get_text(" ", strip=True) for td in tr.find_all("td")]
+                    if len(tds) >= 9 and _re.match(r"\d{4}\.\d{2}\.\d{2}", tds[0]):
+                        num = lambda x: float(x.replace(",", "").replace("+", "") or 0)  # noqa: E731
+                        out.append((tds[0].replace(".", ""), num(tds[5]) + num(tds[6])))
+            except Exception:  # noqa: BLE001
+                break
+            time.sleep(0.2)
+        return sorted(set(out))
+    with ThreadPoolExecutor(6) as ex:
+        flows = list(ex.map(lambda B: frgn(B["code"]), top))
+    for B, fl in zip(top, flows):
+        fwd = B.get("_fwd", {})
+        for k in range(5, len(fl)):
+            d = fl[k][0]
+            if d not in fwd or d not in base:
+                continue
+            last5 = [x[1] for x in fl[k - 4:k + 1]]
+            if sum(last5) > 0 and sum(1 for x in last5 if x > 0) >= 3:
+                key = "외인+기관 5일 순매수 우위"
+            elif sum(last5) < 0 and sum(1 for x in last5 if x < 0) >= 3:
+                key = "외인+기관 5일 순매도 우위"
+            else:
+                key = "섞임"
+            flow_acc.setdefault(key, []).append(fwd[d] - base[d])
+            flow_acc.setdefault(key + ("·최근3개월" if d >= cut3 else "·그전"), []).append(fwd[d] - base[d])
+    fw["flow"] = {k: fwd_summ(v) for k, v in flow_acc.items()}
+    fw["comp"] = {k: fwd_summ(v) for k, v in acc["comp"].items()}
+    print("flow", fw["flow"], f"{time.time() - t0:.0f}s")
+
     mkt5 = {"last3m": round(sum(base[d] for d in base if d >= cut3) / max(1, sum(1 for d in base if d >= cut3)), 2)}
 
     out = {"at": time.strftime("%Y-%m-%d %H:%M"), "last_day": last, "cut3m": cut3, "cut6m": cut6, "phase_today": PH[last],
-           "phase_days_3m": recent_ph, "integrity": integrity, "groups": groups, "fwd5": fw, "mkt_fwd5": mkt5, "cost": COST}
+           "phase_days_3m": recent_ph, "integrity": integrity, "groups": groups, "extra": extra, "fwd5": fw, "mkt_fwd5": mkt5, "cost": COST}
     (ROOT / "lab").mkdir(exist_ok=True)
     (ROOT / "lab" / "audit_result.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
     print("끝", f"{time.time() - t0:.0f}s")
