@@ -52,7 +52,8 @@ def run(B, strat, cost_pct=0.25, start=210):
         R = (pnl - entry * cost_pct / 100) / r0
         trades.append({"in": bars[i + 1]["d"], "out": bars[j]["d"], "entry": round(entry, 4),
                        "exit": round(out[0], 4), "why": out[1], "R": round(R, 2), "days": j - i - 1,
-                       "regime": reg, "above200": above200,
+                       "regime": reg, "above200": above200, "sig_d": bars[i]["d"], "sub": tr.get("sub"),
+                       "risk": round(r0 / entry * 100, 2),
                        "ret": round((pnl / entry - cost_pct / 100) * 100, 2)})
         i = j + 1
     return trades
