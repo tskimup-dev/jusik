@@ -411,6 +411,9 @@ def track_history(hist, closes):
 
 
 MONEY_MIN = {"공격": 6, "과열": 6, "보통": 6, "방어": 4}
+# 17차(2026-12-15): 시장 단계는 참고용 — 방어여도 신호를 거르지 않고, 돈의 흐름 기준도 단계와 상관없이 하나로
+PHASE_GATE = False
+MONEY_MIN_ALL = 4
 OVERSOLD = {"rsi2", "stoch", "bnf", "bbw", "rsimfi"}
 
 
@@ -431,7 +434,8 @@ def combo_scores(stocks, sectors, mkt_ok, sec_rank=None, phase=None):
     GW = {"A": 3, "B": 2, "C": 1}
     for s in stocks:
         m = s["market"]
-        ph = (phase or {}).get(m, "보통")
+        ph_raw = (phase or {}).get(m, "보통")
+        ph = ph_raw if PHASE_GATE else "참고"
         sigs = s["signals"]
         if ph == "방어":
             sigs = [g for g in sigs if g.get("sub") in OVERSOLD]
@@ -450,13 +454,15 @@ def combo_scores(stocks, sectors, mkt_ok, sec_rank=None, phase=None):
             gate.append("시장 방어 단계 → 과매도 반등만" if fam else "시장 방어 단계 (과매도 반등 신호 없음)")
             if not fam:
                 codes.append("phase")
+        elif ph_raw in ("방어", "과열") and not PHASE_GATE:
+            why_b.append(f"참고: 시장 {ph_raw} 단계 (추천엔 영향 없음)")
         if z and z["zone"] == "하위" and ph != "방어":
             gate.append(f"약한 섹터 (하위, {z['rank']}위)")
             codes.append("sector")
             b = 0
         elif z and z["zone"] == "상위":
             b += 1; why_b.append(f"강한 섹터 {z['rank']}위 +1")
-        need = MONEY_MIN[ph]
+        need = MONEY_MIN[ph] if PHASE_GATE else MONEY_MIN_ALL
         if money < need:
             gate.append(f"돈의 흐름 {money}점 < {need}점")
             codes.append("money")
@@ -488,7 +494,7 @@ def combo_scores(stocks, sectors, mkt_ok, sec_rank=None, phase=None):
             if s.get("krx_warn") and s["krx_warn"]["level"] != "투자주의":
                 sc += 1; why_s.append(f"거래소 {s['krx_warn']['level']} +1")
         s["combo"] = {"buy": round(max(b, 0), 1), "sell": round(sc, 1), "why_b": why_b, "why_s": why_s,
-                      "pass": ok, "gate": gate, "codes": codes, "money": money, "need": need, "chart": chart, "phase": ph}
+                      "pass": ok, "gate": gate, "codes": codes, "money": money, "need": need, "chart": chart, "phase": ph_raw}
 
 
 LEADERS = {}  # 오늘 업종 대장 {코드: (같은 업종 +5% 종목 수, 업종)}
