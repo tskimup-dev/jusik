@@ -1,0 +1,1161 @@
+{
+ "when": "2026-12-17 11:59 UTC",
+ "integration_30": {
+  "status": 200,
+  "sec": 0.82,
+  "bytes": 9217,
+  "ctype": "application/json;charset=UTF-8",
+  "shape": {
+   "stockEndType": "str",
+   "itemCode": "str",
+   "reutersCode": "str",
+   "stockName": "str",
+   "totalInfos": [
+    18,
+    {
+     "code": "str",
+     "key": "str",
+     "value": "str"
+    }
+   ],
+   "iconInfos": "NoneType",
+   "description": "NoneType",
+   "etfKeyIndicator": "NoneType",
+   "dealTrendInfos": [
+    5,
+    {
+     "itemCode": "str",
+     "bizdate": "str",
+     "foreignerPureBuyQuant": "str",
+     "foreignerHoldRatio": "str",
+     "organPureBuyQuant": "str",
+     "individualPureBuyQuant": "str",
+     "closePrice": "str",
+     "compareToPreviousClosePrice": "str",
+     "compareToPreviousPrice": {
+      "code": "str",
+      "text": "str",
+      "name": "str"
+     },
+     "accumulatedTradingVolume": "str"
+    }
+   ],
+   "researches": [
+    5,
+    {
+     "id": "int",
+     "cd": "str",
+     "nm": "str",
+     "bnm": "str",
+     "tit": "str",
+     "rcnt": "str",
+     "wdt": "str"
+    }
+   ],
+   "industryCode": "str",
+   "industryCompareInfo": [
+    6,
+    {
+     "stockType": "str",
+     "stockEndType": "str",
+     "itemCode": "str",
+     "reutersCode": "str",
+     "stockName": "str",
+     "sosok": "str",
+     "closePrice": "str",
+     "compareToPreviousClosePrice": "str",
+     "compareToPreviousPrice": {
+      "code": "str",
+      "text": "str",
+      "name": "str"
+     },
+     "fluctuationsRatio": "str",
+     "accumulatedTradingVolume": "str",
+     "accumulatedTradingValue": "str",
+     "marketValue": "str",
+     "nav": "str",
+     "threeMonthEarningRate": "str",
+     "stockExchangeType": {
+      "code": "str",
+      "zoneId": "str",
+      "nationType": "str",
+      "delayTime": "int",
+      "startTime": "str",
+      "endTime": "str",
+      "closePriceSendTime": "str",
+      "nameKor": "str",
+      "nameEng": "str",
+      "stockType": "str",
+      "nationCode": "str",
+      "nationName": "str",
+      "name": "str"
+     },
+     "endUrl": "str",
+     "newPcUrl": "str"
+    }
+   ],
+   "consensusInfo": {
+    "itemCode": "str",
+    "createDate": "str",
+    "recommMean": "str",
+    "priceTargetMean": "str"
+   },
+   "shareholdersMeetingInfo": "NoneType",
+   "irScheduleInfo": "NoneType"
+  }
+ },
+ "basic_30": {
+  "status": 200,
+  "sec": 0.17,
+  "bytes": 4043,
+  "ctype": "application/json;charset=UTF-8",
+  "shape": {
+   "stockEndType": "str",
+   "itemCode": "str",
+   "reutersCode": "str",
+   "stockName": "str",
+   "itemLogoUrl": "str",
+   "itemLogoPngUrl": "str",
+   "sosok": "str",
+   "closePrice": "str",
+   "compareToPreviousClosePrice": "str",
+   "compareToPreviousPrice": {
+    "code": "str",
+    "text": "str",
+    "name": "str"
+   },
+   "fluctuationsRatio": "str",
+   "marketStatus": "str",
+   "marketStatusDetailType": "str",
+   "localTradedAt": "str",
+   "tradeStopType": {
+    "code": "str",
+    "text": "str",
+    "name": "str"
+   },
+   "tradableStatus": "str",
+   "tradableStatusCode": "str",
+   "tradableStatusUpdatedAt": "str",
+   "stockExchangeType": {
+    "code": "str",
+    "zoneId": "str",
+    "nationType": "str",
+    "delayTime": "int",
+    "startTime": "str",
+    "endTime": "str",
+    "closePriceSendTime": "str",
+    "nameKor": "str",
+    "nameEng": "str",
+    "stockType": "str",
+    "nationCode": "str",
+    "nationName": "str",
+    "name": "str"
+   },
+   "stockExchangeName": "str",
+   "imageCharts": {
+    "day": "str",
+    "candleMonth": "str",
+    "areaYear": "str",
+    "areaMonthThree": "str",
+    "areaYearThree": "str",
+    "day_up_tablet": "str",
+    "transparent": "str",
+    "day_up": "str",
+    "candleWeek": "str",
+    "candleDay": "str",
+    "areaYearTen": "str"
+   },
+   "imageChartUrlInfo": {
+    "line": {
+     "day": "str",
+     "month3": "str",
+     "year": "str",
+     "year3": "str",
+     "year5": "str",
+     "year10": "str"
+    },
+    "candle": {
+     "day": "str",
+     "week": "str",
+     "month": "str"
+    },
+    "mini": {
+     "transparent": "str",
+     "dayUp": "str",
+     "dayUpTablet": "str"
+    }
+   },
+   "scriptChartTypes": [
+    9,
+    "str"
+   ],
+   "delayTime": "int",
+   "delayTimeName": "str",
+   "endUrl": "str",
+   "newPcUrl": "str",
+   "chartIqEndUrl": "str",
+   "newlyListed": "bool",
+   "nationType": "str",
+   "nationName": "str",
+   "overMarketPriceInfo": {
+    "tradingSessionType": "str",
+    "overMarketStatus": "str",
+    "overPrice": "str",
+    "compareToPreviousPrice": {
+     "code": "str",
+     "text": "str",
+     "name": "str"
+    },
+    "compareToPreviousClosePrice": "str",
+    "fluctuationsRatio": "str",
+    "localTradedAt": "str",
+    "tradeStopType": {
+     "code": "str",
+     "text": "str",
+     "name": "str"
+    },
+    "tradableStatus": "str",
+    "tradableStatusCode": "str",
+    "tradableStatusUpdatedAt": "str"
+   },
+   "marketSessionType": "str",
+   "isWtsOrderable": "bool"
+  }
+ },
+ "finance_annual_30": {
+  "status": 200,
+  "sec": 0.17,
+  "bytes": 3813,
+  "ctype": "application/json;charset=UTF-8",
+  "shape": {
+   "itemCode": "str",
+   "financePeriodType": "str",
+   "financeInfo": {
+    "itemCode": "str",
+    "trTitleList": [
+     4,
+     {
+      "isConsensus": "str",
+      "title": "str",
+      "key": "str"
+     }
+    ],
+    "rowList": [
+     16,
+     {
+      "title": "str",
+      "columns": "dict"
+     }
+    ]
+   },
+   "corporationSummary": {
+    "comment1": "str",
+    "comment2": "str",
+    "comment3": "str"
+   }
+  }
+ },
+ "trend_30": {
+  "status": 200,
+  "sec": 0.22,
+  "bytes": 7013,
+  "ctype": "application/json;charset=UTF-8",
+  "shape": [
+   20,
+   {
+    "itemCode": "str",
+    "bizdate": "str",
+    "foreignerPureBuyQuant": "str",
+    "foreignerHoldRatio": "str",
+    "organPureBuyQuant": "str",
+    "individualPureBuyQuant": "str",
+    "closePrice": "str",
+    "compareToPreviousClosePrice": "str",
+    "compareToPreviousPrice": {
+     "code": "str",
+     "text": "str",
+     "name": "str"
+    },
+    "accumulatedTradingVolume": "str"
+   }
+  ]
+ },
+ "integration_40": {
+  "status": 200,
+  "sec": 0.2,
+  "bytes": 9370,
+  "ctype": "application/json;charset=UTF-8",
+  "shape": {
+   "stockEndType": "str",
+   "itemCode": "str",
+   "reutersCode": "str",
+   "stockName": "str",
+   "totalInfos": [
+    20,
+    {
+     "code": "str",
+     "key": "str",
+     "value": "str"
+    }
+   ],
+   "iconInfos": "NoneType",
+   "description": "NoneType",
+   "etfKeyIndicator": "NoneType",
+   "dealTrendInfos": [
+    5,
+    {
+     "itemCode": "str",
+     "bizdate": "str",
+     "foreignerPureBuyQuant": "str",
+     "foreignerHoldRatio": "str",
+     "organPureBuyQuant": "str",
+     "individualPureBuyQuant": "str",
+     "closePrice": "str",
+     "compareToPreviousClosePrice": "str",
+     "compareToPreviousPrice": {
+      "code": "str",
+      "text": "str",
+      "name": "str"
+     },
+     "accumulatedTradingVolume": "str"
+    }
+   ],
+   "researches": [
+    5,
+    {
+     "id": "int",
+     "cd": "str",
+     "nm": "str",
+     "bnm": "str",
+     "tit": "str",
+     "rcnt": "str",
+     "wdt": "str"
+    }
+   ],
+   "industryCode": "str",
+   "industryCompareInfo": [
+    6,
+    {
+     "stockType": "str",
+     "stockEndType": "str",
+     "itemCode": "str",
+     "reutersCode": "str",
+     "stockName": "str",
+     "sosok": "str",
+     "closePrice": "str",
+     "compareToPreviousClosePrice": "str",
+     "compareToPreviousPrice": {
+      "code": "str",
+      "text": "str",
+      "name": "str"
+     },
+     "fluctuationsRatio": "str",
+     "accumulatedTradingVolume": "str",
+     "accumulatedTradingValue": "str",
+     "marketValue": "str",
+     "nav": "str",
+     "threeMonthEarningRate": "str",
+     "stockExchangeType": {
+      "code": "str",
+      "zoneId": "str",
+      "nationType": "str",
+      "delayTime": "int",
+      "startTime": "str",
+      "endTime": "str",
+      "closePriceSendTime": "str",
+      "nameKor": "str",
+      "nameEng": "str",
+      "stockType": "str",
+      "nationCode": "str",
+      "nationName": "str",
+      "name": "str"
+     },
+     "endUrl": "str",
+     "newPcUrl": "str"
+    }
+   ],
+   "consensusInfo": {
+    "itemCode": "str",
+    "createDate": "str",
+    "recommMean": "str",
+    "priceTargetMean": "str"
+   },
+   "shareholdersMeetingInfo": "NoneType",
+   "irScheduleInfo": "NoneType"
+  }
+ },
+ "basic_40": {
+  "status": 200,
+  "sec": 0.17,
+  "bytes": 4219,
+  "ctype": "application/json;charset=UTF-8",
+  "shape": {
+   "stockEndType": "str",
+   "itemCode": "str",
+   "reutersCode": "str",
+   "stockName": "str",
+   "itemLogoUrl": "str",
+   "itemLogoPngUrl": "str",
+   "sosok": "str",
+   "closePrice": "str",
+   "compareToPreviousClosePrice": "str",
+   "compareToPreviousPrice": {
+    "code": "str",
+    "text": "str",
+    "name": "str"
+   },
+   "fluctuationsRatio": "str",
+   "marketStatus": "str",
+   "marketStatusDetailType": "str",
+   "localTradedAt": "str",
+   "tradeStopType": {
+    "code": "str",
+    "text": "str",
+    "name": "str"
+   },
+   "tradableStatus": "str",
+   "tradableStatusCode": "str",
+   "tradableStatusUpdatedAt": "str",
+   "stockExchangeType": {
+    "code": "str",
+    "zoneId": "str",
+    "nationType": "str",
+    "delayTime": "int",
+    "startTime": "str",
+    "endTime": "str",
+    "closePriceSendTime": "str",
+    "nameKor": "str",
+    "nameEng": "str",
+    "stockType": "str",
+    "nationCode": "str",
+    "nationName": "str",
+    "name": "str"
+   },
+   "stockExchangeName": "str",
+   "imageCharts": {
+    "candleMonth": "str",
+    "day": "str",
+    "candleWeek": "str",
+    "day_up_tablet": "str",
+    "day_up": "str",
+    "areaYearThree": "str",
+    "areaYearTen": "str",
+    "areaMonthThree": "str",
+    "transparent": "str",
+    "candleDay": "str",
+    "areaYear": "str"
+   },
+   "imageChartUrlInfo": {
+    "line": {
+     "day": "str",
+     "month3": "str",
+     "year": "str",
+     "year3": "str",
+     "year5": "str",
+     "year10": "str"
+    },
+    "candle": {
+     "day": "str",
+     "week": "str",
+     "month": "str"
+    },
+    "mini": {
+     "transparent": "str",
+     "dayUp": "str",
+     "dayUpTablet": "str"
+    }
+   },
+   "scriptChartTypes": [
+    9,
+    "str"
+   ],
+   "delayTime": "int",
+   "delayTimeName": "str",
+   "endUrl": "str",
+   "newPcUrl": "str",
+   "chartIqEndUrl": "str",
+   "newlyListed": "bool",
+   "nationType": "str",
+   "nationName": "str",
+   "stockDividendEvent": {
+    "eventStartDateTime": "str",
+    "dividendPaymentDate": "str",
+    "exDividendDate": "str",
+    "dps": "float",
+    "currencyCode": "str"
+   },
+   "overMarketPriceInfo": {
+    "tradingSessionType": "str",
+    "overMarketStatus": "str",
+    "overPrice": "str",
+    "compareToPreviousPrice": {
+     "code": "str",
+     "text": "str",
+     "name": "str"
+    },
+    "compareToPreviousClosePrice": "str",
+    "fluctuationsRatio": "str",
+    "localTradedAt": "str",
+    "tradeStopType": {
+     "code": "str",
+     "text": "str",
+     "name": "str"
+    },
+    "tradableStatus": "str",
+    "tradableStatusCode": "str",
+    "tradableStatusUpdatedAt": "str"
+   },
+   "marketSessionType": "str",
+   "isWtsOrderable": "bool"
+  }
+ },
+ "finance_annual_40": {
+  "status": 200,
+  "sec": 0.18,
+  "bytes": 3852,
+  "ctype": "application/json;charset=UTF-8",
+  "shape": {
+   "itemCode": "str",
+   "financePeriodType": "str",
+   "financeInfo": {
+    "itemCode": "str",
+    "trTitleList": [
+     4,
+     {
+      "isConsensus": "str",
+      "title": "str",
+      "key": "str"
+     }
+    ],
+    "rowList": [
+     16,
+     {
+      "title": "str",
+      "columns": "dict"
+     }
+    ]
+   },
+   "corporationSummary": {
+    "comment1": "str",
+    "comment2": "str",
+    "comment3": "str"
+   }
+  }
+ },
+ "trend_40": {
+  "status": 200,
+  "sec": 0.21,
+  "bytes": 6807,
+  "ctype": "application/json;charset=UTF-8",
+  "shape": [
+   20,
+   {
+    "itemCode": "str",
+    "bizdate": "str",
+    "foreignerPureBuyQuant": "str",
+    "foreignerHoldRatio": "str",
+    "organPureBuyQuant": "str",
+    "individualPureBuyQuant": "str",
+    "closePrice": "str",
+    "compareToPreviousClosePrice": "str",
+    "compareToPreviousPrice": {
+     "code": "str",
+     "text": "str",
+     "name": "str"
+    },
+    "accumulatedTradingVolume": "str"
+   }
+  ]
+ },
+ "integration_70": {
+  "status": 200,
+  "sec": 0.2,
+  "bytes": 9351,
+  "ctype": "application/json;charset=UTF-8",
+  "shape": {
+   "stockEndType": "str",
+   "itemCode": "str",
+   "reutersCode": "str",
+   "stockName": "str",
+   "totalInfos": [
+    20,
+    {
+     "code": "str",
+     "key": "str",
+     "value": "str"
+    }
+   ],
+   "iconInfos": "NoneType",
+   "description": "NoneType",
+   "etfKeyIndicator": "NoneType",
+   "dealTrendInfos": [
+    5,
+    {
+     "itemCode": "str",
+     "bizdate": "str",
+     "foreignerPureBuyQuant": "str",
+     "foreignerHoldRatio": "str",
+     "organPureBuyQuant": "str",
+     "individualPureBuyQuant": "str",
+     "closePrice": "str",
+     "compareToPreviousClosePrice": "str",
+     "compareToPreviousPrice": {
+      "code": "str",
+      "text": "str",
+      "name": "str"
+     },
+     "accumulatedTradingVolume": "str"
+    }
+   ],
+   "researches": [
+    5,
+    {
+     "id": "int",
+     "cd": "str",
+     "nm": "str",
+     "bnm": "str",
+     "tit": "str",
+     "rcnt": "str",
+     "wdt": "str"
+    }
+   ],
+   "industryCode": "str",
+   "industryCompareInfo": [
+    6,
+    {
+     "stockType": "str",
+     "stockEndType": "str",
+     "itemCode": "str",
+     "reutersCode": "str",
+     "stockName": "str",
+     "sosok": "str",
+     "closePrice": "str",
+     "compareToPreviousClosePrice": "str",
+     "compareToPreviousPrice": {
+      "code": "str",
+      "text": "str",
+      "name": "str"
+     },
+     "fluctuationsRatio": "str",
+     "accumulatedTradingVolume": "str",
+     "accumulatedTradingValue": "str",
+     "marketValue": "str",
+     "nav": "str",
+     "threeMonthEarningRate": "str",
+     "stockExchangeType": {
+      "code": "str",
+      "zoneId": "str",
+      "nationType": "str",
+      "delayTime": "int",
+      "startTime": "str",
+      "endTime": "str",
+      "closePriceSendTime": "str",
+      "nameKor": "str",
+      "nameEng": "str",
+      "stockType": "str",
+      "nationCode": "str",
+      "nationName": "str",
+      "name": "str"
+     },
+     "endUrl": "str",
+     "newPcUrl": "str"
+    }
+   ],
+   "consensusInfo": {
+    "itemCode": "str",
+    "createDate": "str",
+    "recommMean": "str",
+    "priceTargetMean": "str"
+   },
+   "shareholdersMeetingInfo": "NoneType",
+   "irScheduleInfo": "NoneType"
+  }
+ },
+ "basic_70": {
+  "status": 200,
+  "sec": 0.17,
+  "bytes": 4211,
+  "ctype": "application/json;charset=UTF-8",
+  "shape": {
+   "stockEndType": "str",
+   "itemCode": "str",
+   "reutersCode": "str",
+   "stockName": "str",
+   "itemLogoUrl": "str",
+   "itemLogoPngUrl": "str",
+   "sosok": "str",
+   "closePrice": "str",
+   "compareToPreviousClosePrice": "str",
+   "compareToPreviousPrice": {
+    "code": "str",
+    "text": "str",
+    "name": "str"
+   },
+   "fluctuationsRatio": "str",
+   "marketStatus": "str",
+   "marketStatusDetailType": "str",
+   "localTradedAt": "str",
+   "tradeStopType": {
+    "code": "str",
+    "text": "str",
+    "name": "str"
+   },
+   "tradableStatus": "str",
+   "tradableStatusCode": "str",
+   "tradableStatusUpdatedAt": "str",
+   "stockExchangeType": {
+    "code": "str",
+    "zoneId": "str",
+    "nationType": "str",
+    "delayTime": "int",
+    "startTime": "str",
+    "endTime": "str",
+    "closePriceSendTime": "str",
+    "nameKor": "str",
+    "nameEng": "str",
+    "name": "str",
+    "stockType": "str",
+    "nationCode": "str",
+    "nationName": "str"
+   },
+   "stockExchangeName": "str",
+   "imageCharts": {
+    "day": "str",
+    "transparent": "str",
+    "candleWeek": "str",
+    "day_up": "str",
+    "areaMonthThree": "str",
+    "areaYearThree": "str",
+    "areaYearTen": "str",
+    "day_up_tablet": "str",
+    "candleDay": "str",
+    "candleMonth": "str",
+    "areaYear": "str"
+   },
+   "imageChartUrlInfo": {
+    "line": {
+     "day": "str",
+     "month3": "str",
+     "year": "str",
+     "year3": "str",
+     "year5": "str",
+     "year10": "str"
+    },
+    "candle": {
+     "day": "str",
+     "week": "str",
+     "month": "str"
+    },
+    "mini": {
+     "transparent": "str",
+     "dayUp": "str",
+     "dayUpTablet": "str"
+    }
+   },
+   "scriptChartTypes": [
+    9,
+    "str"
+   ],
+   "delayTime": "int",
+   "delayTimeName": "str",
+   "endUrl": "str",
+   "newPcUrl": "str",
+   "chartIqEndUrl": "str",
+   "newlyListed": "bool",
+   "nationType": "str",
+   "nationName": "str",
+   "stockDividendEvent": {
+    "eventStartDateTime": "str",
+    "dividendPaymentDate": "str",
+    "exDividendDate": "str",
+    "dps": "float",
+    "currencyCode": "str"
+   },
+   "overMarketPriceInfo": {
+    "tradingSessionType": "str",
+    "overMarketStatus": "str",
+    "overPrice": "str",
+    "compareToPreviousPrice": {
+     "code": "str",
+     "text": "str",
+     "name": "str"
+    },
+    "compareToPreviousClosePrice": "str",
+    "fluctuationsRatio": "str",
+    "localTradedAt": "str",
+    "tradeStopType": {
+     "code": "str",
+     "text": "str",
+     "name": "str"
+    },
+    "tradableStatus": "str",
+    "tradableStatusCode": "str",
+    "tradableStatusUpdatedAt": "str"
+   },
+   "marketSessionType": "str",
+   "isWtsOrderable": "bool"
+  }
+ },
+ "finance_annual_70": {
+  "status": 200,
+  "sec": 0.17,
+  "bytes": 3852,
+  "ctype": "application/json;charset=UTF-8",
+  "shape": {
+   "itemCode": "str",
+   "financePeriodType": "str",
+   "financeInfo": {
+    "itemCode": "str",
+    "trTitleList": [
+     4,
+     {
+      "isConsensus": "str",
+      "title": "str",
+      "key": "str"
+     }
+    ],
+    "rowList": [
+     16,
+     {
+      "title": "str",
+      "columns": "dict"
+     }
+    ]
+   },
+   "corporationSummary": {
+    "comment1": "str",
+    "comment2": "str",
+    "comment3": "str"
+   }
+  }
+ },
+ "trend_70": {
+  "status": 200,
+  "sec": 0.21,
+  "bytes": 6824,
+  "ctype": "application/json;charset=UTF-8",
+  "shape": [
+   20,
+   {
+    "itemCode": "str",
+    "bizdate": "str",
+    "foreignerPureBuyQuant": "str",
+    "foreignerHoldRatio": "str",
+    "organPureBuyQuant": "str",
+    "individualPureBuyQuant": "str",
+    "closePrice": "str",
+    "compareToPreviousClosePrice": "str",
+    "compareToPreviousPrice": {
+     "code": "str",
+     "text": "str",
+     "name": "str"
+    },
+    "accumulatedTradingVolume": "str"
+   }
+  ]
+ },
+ "stock_news_30": {
+  "status": 200,
+  "sec": 0.17,
+  "bytes": 4244,
+  "ctype": "application/json;charset=UTF-8",
+  "shape": [
+   5,
+   {
+    "total": "int",
+    "items": [
+     1,
+     {
+      "id": "str",
+      "officeId": "str",
+      "articleId": "str",
+      "officeName": "str",
+      "datetime": "str",
+      "type": "int",
+      "title": "str",
+      "body": "str",
+      "photoType": "int",
+      "titleFull": "str",
+      "mobileNewsUrl": "str"
+     }
+    ]
+   }
+  ]
+ },
+ "stock_news_40": {
+  "status": 200,
+  "sec": 0.18,
+  "bytes": 4234,
+  "ctype": "application/json;charset=UTF-8",
+  "shape": [
+   5,
+   {
+    "total": "int",
+    "items": [
+     1,
+     {
+      "id": "str",
+      "officeId": "str",
+      "articleId": "str",
+      "officeName": "str",
+      "datetime": "str",
+      "type": "int",
+      "title": "str",
+      "body": "str",
+      "photoType": "int",
+      "imageOriginLink": "str",
+      "titleFull": "str",
+      "mobileNewsUrl": "str"
+     }
+    ]
+   }
+  ]
+ },
+ "m_news_mainnews": {
+  "status": 200,
+  "sec": 0.2,
+  "bytes": 11407,
+  "ctype": "application/json;charset=UTF-8",
+  "shape": [
+   20,
+   {
+    "type": "int",
+    "subcontent": "str",
+    "thumbUrl": "str",
+    "oid": "str",
+    "ohnm": "str",
+    "aid": "str",
+    "tit": "str",
+    "dt": "str"
+   }
+  ]
+ },
+ "m_news_flashnews": {
+  "status": 200,
+  "sec": 0.21,
+  "bytes": 15134,
+  "ctype": "application/json;charset=UTF-8",
+  "shape": [
+   20,
+   {
+    "type": "int",
+    "subcontent": "str",
+    "thumbUrl": "str",
+    "oid": "str",
+    "ohnm": "str",
+    "aid": "str",
+    "tit": "str",
+    "dt": "str"
+   }
+  ]
+ },
+ "fin_mainnews": {
+  "status": 200,
+  "sec": 1.89,
+  "bytes": 91062,
+  "ctype": "text/html; charset=utf-8",
+  "n_links": 0,
+  "n_unique": 0
+ },
+ "fin_news_list_258": {
+  "status": 200,
+  "sec": 0.41,
+  "bytes": 91092,
+  "ctype": "text/html; charset=utf-8",
+  "n_links": 0,
+  "n_unique": 0
+ },
+ "naver_news_sec_258": {
+  "status": 200,
+  "sec": 0.56,
+  "bytes": 293663,
+  "ctype": "text/html; charset=utf-8",
+  "n_links": 102,
+  "n_unique": 72,
+  "parents": [
+   "div.sa_thumb_inner",
+   "div.sa_thumb._LAZY_LOADING_ERROR_HIDE",
+   "div.sa_item_flex",
+   "div.sa_item_inner",
+   "li.sa_item._LAZY_LOADING_WRAP"
+  ],
+  "a_class": [
+   "sa_thumb_link",
+   "_NLOG_IMPRESSION"
+  ],
+  "href_example_shape": "https://n.news.naver.com/mnews/article/999/9999999999",
+  "has_date": false,
+  "item_tags": [
+   "a.sa_thumb_link._NLOG_IMPRESSION",
+   "img._LAZY_LOADING._LAZY_LOADING_INIT_HIDE"
+  ]
+ },
+ "naver_news_sec_101": {
+  "status": 200,
+  "sec": 0.27,
+  "bytes": 357997,
+  "ctype": "text/html; charset=utf-8",
+  "n_links": 142,
+  "n_unique": 94,
+  "parents": [
+   "div.sa_thumb_inner",
+   "div.sa_thumb._LAZY_LOADING_ERROR_HIDE",
+   "div.sa_item_flex._LAZY_LOADING_WRAP",
+   "div.sa_item_inner",
+   "li.sa_item._SECTION_HEADLINE"
+  ],
+  "a_class": [
+   "sa_thumb_link",
+   "_NLOG_IMPRESSION"
+  ],
+  "href_example_shape": "https://n.news.naver.com/mnews/article/999/9999999999",
+  "has_date": false,
+  "item_tags": [
+   "a.sa_thumb_link._NLOG_IMPRESSION",
+   "img._LAZY_LOADING._LAZY_LOADING_INIT_HIDE"
+  ]
+ },
+ "daum_news_economy": {
+  "status": 200,
+  "sec": 1.4,
+  "bytes": 544488,
+  "ctype": "text/html",
+  "n_links": 80,
+  "n_unique": 74,
+  "parents": [
+   "li.",
+   "ul.list_newsheadline2",
+   "div.box_comp.box_news_headline2",
+   "div.inner_cont.type_nav",
+   "article.content-article"
+  ],
+  "a_class": [
+   "item_newsheadline2"
+  ],
+  "href_example_shape": "https://v.daum.net/v/99999999999999999",
+  "has_date": false,
+  "item_tags": [
+   "a.item_newsheadline2",
+   "div.cont_thumb",
+   "div.wrap_thumb",
+   "img.img_g",
+   "p.desc_txt",
+   "picture.",
+   "source.",
+   "span.con_txt",
+   "span.info_txt",
+   "span.txt_info",
+   "strong.tit_txt"
+  ]
+ },
+ "korea_press": {
+  "status": 200,
+  "sec": 2.69,
+  "bytes": 211570,
+  "ctype": "text/html;charset=UTF-8",
+  "n_links": 23,
+  "n_unique": 23,
+  "parents": [
+   "li.",
+   "ul.",
+   "div.list_type",
+   "div.article_body",
+   "div.container"
+  ],
+  "a_class": null,
+  "href_example_shape": "/briefing/pressReleaseView.do?newsId=999999999&pageIndex=9&repCodeType=&repCode=&startDate=9999-99-99&endDate=9999-99-99",
+  "has_date": true,
+  "item_tags": [
+   "a.",
+   "span.",
+   "span.lead",
+   "span.source",
+   "span.text",
+   "strong."
+  ]
+ },
+ "korea_policy": {
+  "status": 200,
+  "sec": 2.1,
+  "bytes": 207409,
+  "ctype": "text/html;charset=UTF-8",
+  "n_links": 20,
+  "n_unique": 19,
+  "parents": [
+   "div.list_type",
+   "div.article_head",
+   "section.area_contents",
+   "main.sub.list",
+   "body.full_banner_yes"
+  ],
+  "a_class": null,
+  "href_example_shape": "/news/policyNewsView.do?newsId=999999999",
+  "has_date": true,
+  "item_tags": [
+   "a.",
+   "img.",
+   "span.",
+   "span.lead",
+   "span.source",
+   "span.stitle",
+   "span.text",
+   "span.thumb",
+   "strong."
+  ]
+ },
+ "mofe_main": {
+  "status": 200,
+  "sec": 1.17,
+  "bytes": 299893,
+  "ctype": "text/html;charset=utf-8",
+  "n_links": 36,
+  "n_unique": 35,
+  "parents": [
+   "li.down",
+   "ul.depth2m",
+   "li.depth1m",
+   "ul.allMenuNav",
+   "div."
+  ],
+  "a_class": null,
+  "href_example_shape": "/nw/nes/nesdta.do;jsessionid=DpQ_G9NwqeB9Cw-9uRxJ9dTCr9yN9K9a_e9dwrUo.node99?bbsId=MOSFBBS_999999999999&menuNo=9999999",
+  "has_date": false,
+  "item_tags": [
+   "a.",
+   "li.",
+   "ul.depth3m"
+  ]
+ },
+ "fsc_press": {
+  "status": 200,
+  "sec": 2.31,
+  "bytes": 119264,
+  "ctype": "text/html;charset=UTF-8",
+  "n_links": 10,
+  "n_unique": 10,
+  "parents": [
+   "div.subject",
+   "div.cont",
+   "div.inner",
+   "li.",
+   "ul."
+  ],
+  "a_class": [
+   "new"
+  ],
+  "href_example_shape": "/no999999/99999?srchCtgry=&curPage=&srchKey=&srchText=&srchBeginDt=&srchEndDt=",
+  "has_date": false,
+  "item_tags": [
+   "a.new",
+   "span.newbbs-span"
+  ]
+ },
+ "bok_press": {
+  "status": 200,
+  "sec": 1.98,
+  "bytes": 983517,
+  "ctype": "text/html;charset=utf-8",
+  "n_links": 0,
+  "n_unique": 0
+ }
+}
