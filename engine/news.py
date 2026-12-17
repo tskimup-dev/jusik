@@ -29,6 +29,8 @@ def _get(url, **kw):
 def _dt(s):
     """여러 모양의 시각 → 'YYYY-MM-DD HH:MM' (모르면 원래 글자). 'N분 전'·'N시간 전'·'N일 전'도 바꿈"""
     s = str(s or "").strip()
+    if s.startswith("방금"):
+        return datetime.now(KST).strftime("%Y-%m-%d %H:%M")
     m = re.search(r"(\d+)\s*(분|시간|일)\s*전", s)
     if m:
         k = int(m.group(1))
