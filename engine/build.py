@@ -226,7 +226,9 @@ def market_overview(demo, count, errors):
 
 
 DISCOVER_DEFAULT = {"kr_up": 8, "kr_value": 8, "kr_div": 8, "kr_foreign": 8, "kr_ipo": 6,
-                    "us_up": 8, "us_active": 8, "us_div": 8, "max_total": 90}
+                    "us_up": 0, "us_active": 0, "us_div": 0, "max_total": 90}
+# 18차(2026-12-17): 개별 종목은 국장만. 미국은 지수·시장 단계·매크로·섹터 강도(시장 흐름)만 봄
+INDIVIDUAL_MARKETS = ("KR",)
 
 
 def demo_discover():
@@ -414,6 +416,9 @@ MONEY_MIN = {"공격": 6, "과열": 6, "보통": 6, "방어": 4}
 # 17차(2026-12-15): 시장 단계는 참고용 — 방어여도 신호를 거르지 않고, 돈의 흐름 기준도 단계와 상관없이 하나로
 PHASE_GATE = False
 MONEY_MIN_ALL = 4
+# 18차: 외국인·기관 수급(최대 3점)을 못 받은 날은 만점이 9점→6점이라 같은 비율로 기준도 3점
+MONEY_MIN_NOFLOW = 3
+WEAK_SECTOR_PENALTY = 1   # 18차: 약한 섹터(하위 30%)는 빼지 않고 1점 감점 (근거 검증 전이라 참고 수준)
 OVERSOLD = {"rsi2", "stoch", "bnf", "bbw", "rsimfi"}
 
 
@@ -426,7 +431,7 @@ def money_board(stocks):
              "pre": bool(s.get("pre")), "kind": (s.get("style") or {}).get("kind")} for s in L[:60]]
 
 
-def combo_scores(stocks, sectors, mkt_ok, sec_rank=None, phase=None):
+def combo_scores(stocks, sectors, mkt_ok, sec_rank=None, phase=None, flow_ok=True):
     """종목 고르기 순서: ① 시장 단계 ② 섹터 강도 ③ 돈의 흐름 ④ 차트 자리
     종합 = 돈의 흐름 60% + 차트 등급 40% (0~10), 앞의 문(시장·섹터·돈)을 못 넘으면 매수 후보 아님"""
     zone = {(r["market"], r["sector"]): r for mk in ("KR", "US") for r in (sec_rank or {}).get(mk, [])}
@@ -457,12 +462,13 @@ def combo_scores(stocks, sectors, mkt_ok, sec_rank=None, phase=None):
         elif ph_raw in ("방어", "과열") and not PHASE_GATE:
             why_b.append(f"참고: 시장 {ph_raw} 단계 (추천엔 영향 없음)")
         if z and z["zone"] == "하위" and ph != "방어":
-            gate.append(f"약한 섹터 (하위, {z['rank']}위)")
-            codes.append("sector")
-            b = 0
+            if b:
+                b -= WEAK_SECTOR_PENALTY; why_b.append(f"약한 섹터 하위 {z['rank']}위 −{WEAK_SECTOR_PENALTY} (빼지는 않음)")
         elif z and z["zone"] == "상위":
             b += 1; why_b.append(f"강한 섹터 {z['rank']}위 +1")
-        need = MONEY_MIN[ph] if PHASE_GATE else MONEY_MIN_ALL
+        need = MONEY_MIN[ph] if PHASE_GATE else (MONEY_MIN_ALL if (flow_ok or m != "KR") else MONEY_MIN_NOFLOW)
+        if not flow_ok and m == "KR" and fam:
+            why_b.append(f"외국인·기관 수급 자료 없음 → 돈의 흐름 기준 {need}점")
         if money < need:
             gate.append(f"돈의 흐름 {money}점 < {need}점")
             codes.append("money")
@@ -479,7 +485,7 @@ def combo_scores(stocks, sectors, mkt_ok, sec_rank=None, phase=None):
         vs = s["virt"]["score"]
         if vs >= 2 and b:
             b -= vs / 2; why_b.append(f"매도 규칙 {vs:g}점 겹침 −{vs / 2:g}")
-        ok = bool(fam) and b > 0 and money >= need and not (z and z["zone"] == "하위" and ph != "방어")
+        ok = bool(fam) and b > 0 and money >= need
         why_s = []
         sc = s["virt"]["score"]
         if sc:
@@ -553,9 +559,13 @@ def main():
     lap("지수·시장 현황")
     items, seen, tags = [], set(), {}
     for h in pf.get("holdings", []):
+        if h.get("market", "KR") not in INDIVIDUAL_MARKETS:
+            continue
         items.append({**h, "_holding": True})
         seen.add(h["code"])
     for w in pf.get("watchlist", []):
+        if w.get("market", "KR") not in INDIVIDUAL_MARKETS:
+            continue
         if w["code"] not in seen:
             items.append(w)
             seen.add(w["code"])
@@ -566,9 +576,11 @@ def main():
     if demo:
         disc, fnet = demo_discover(), None
     else:
-        disc, fnet = universe.collect(sizes, print)
+        disc, fnet = universe.collect({k: v for k, v in sizes.items() if not k.startswith("us_")}, print)
     for cat, lst in disc.items():
         for it in lst:
+            if it.get("market", "KR") not in INDIVIDUAL_MARKETS:
+                continue
             tags.setdefault(it["code"], []).append([universe.CATS[cat], it.get("metric", "")])
             if it["code"] not in seen and len(items) < max_total:
                 items.append({"code": it["code"], "name": it["name"], "market": it["market"]})
@@ -586,7 +598,7 @@ def main():
             errors.append(f"지수 구성 종목: {e}")
     elif demo:
         idx_groups = {"코스피200": [{"code": f"U{k:05d}", "name": f"데모대형{k}", "market": "KR", "metric": ""} for k in range(6)],
-                      "S&P500": [{"code": f"DUS{k}", "name": f"Demo SP{k}", "market": "US", "metric": ""} for k in range(4)],
+                      "S&P500": [{"code": f"DUS{k}", "name": f"Demo SP{k}", "market": "US", "metric": ""} for k in range(12)],
                       "코스닥 전체": [{"code": f"S{k:05d}", "name": f"데모소형{k}", "market": "KR", "metric": ""} for k in range(30)]}
     for grp, lst in idx_groups.items():
         scan = grp in universe.SCAN_GROUPS
@@ -623,11 +635,12 @@ def main():
             bulk = data.yahoo_bulk(us, count)
             print(f"[지수] 미국 일괄 시세 {len(bulk)}/{len(us)}개")
     print(f"분석 대상: 핵심 {n_core}개 + 지수 구성 {len(items) - n_core}개")
-    lap("지수 구성·업종·주도주·미국 일괄 시세")
+    lap("지수 구성·업종·주도주·미국 일괄 시세(섹터 흐름용)")
     pre = None if demo else Prefetch(items, lambda x: data.daily(x, count),
                                      want=lambda x: not (x.get("_u") and x.get("market", "KR") == "US"))
 
     stocks, bt_all = [], {s.key: [] for s in ALL}
+    mkt_only = []  # 미국 지수 구성 종목: 섹터 강도용 재료 (사이트에 종목으로는 안 나옴)
     closes = {}  # 추천 기록 추적용: 종목별 최근 40일 종가
     sim = {"trades": {}, "px": {}}
     why_codes = {}
@@ -650,6 +663,13 @@ def main():
                 raise ValueError(f"상장 기간이 짧아 분석 불가 ({len(bars)}일)")
             B = prepare(bars)
             B["mkt"] = mkt
+            if mkt not in INDIVIDUAL_MARKETS:
+                # 미국 개별 종목은 분석·추천·저장하지 않고, 섹터 강도(시장 흐름) 계산 재료만 남김
+                r0 = analyze(it, B, pf, None, mkt_ok.get(mkt, True), [])
+                sc = sec_map.get(it["code"])
+                mkt_only.append({"code": it["code"], "market": mkt, "sector": sc[0] if sc else "미분류", "industry": sc[1] if sc else "",
+                                 "fs": r0["fs"], "signals": r0["signals"], "buy_level": r0["buy_level"], "mraw": money_raw(B)})
+                continue
             if mkt == "KR" and it["code"] in LEADERS and bars[-1]["d"] == LEAD_DAY:
                 B["lead"] = {len(bars) - 1: LEADERS[it["code"]][0]}  # 오늘 업종 대장 (주도주 단타 규칙용)
             mr = money_raw(B)
@@ -761,8 +781,11 @@ def main():
         live.append("국장")
     if (wd < 5 and hm >= 22 * 60 + 30) or (0 < wd <= 5 and hm < 6 * 60):
         live.append("미장")
-    sectors = {"KR": sector_table(stocks, indices, "sector", "KR"), "US": sector_table(stocks, indices, "sector", "US"),
-               "US_ind": sector_table(stocks, indices, "industry", "US")}
+    sectors = {"KR": sector_table(stocks, indices, "sector", "KR"), "US": sector_table(mkt_only, indices, "sector", "US"),
+               "US_ind": sector_table(mkt_only, indices, "industry", "US")}
+    for k in ("US", "US_ind"):  # 미국은 섹터 흐름만: 개별 종목 목록은 비움
+        for r in sectors[k]:
+            r["leaders"], r["members"] = [], []
     # ── 추가 데이터: KIND 시장경보·관리종목, 증권사 리포트, 매크로 신호등 ──
     if demo:
         kr = [s for s in stocks if s["market"] == "KR"]
@@ -796,9 +819,12 @@ def main():
     smart = {c for _, c in net5[:50]}
     print(f"[수급] 외국인+기관 5일 순매수 상위 {len(smart)}개 (종목별 수급 {len(net5)}개 중)")
     money_scores(stocks, pools, smart)
-    sec_rank = sector_strength(stocks)
+    sec_rank = sector_strength(stocks + mkt_only)
     phase = market_phase()
-    combo_scores(stocks, sectors, mkt_ok, sec_rank, phase)
+    flow_ok = any(st.get("flow") and st["flow"].get("days") for st in stocks if st["market"] == "KR")
+    if not flow_ok:
+        print("[수급] 외국인·기관 수급을 한 종목도 못 받음 → 돈의 흐름 기준 3점 (만점 9→6점에 맞춤)")
+    combo_scores(stocks, sectors, mkt_ok, sec_rank, phase, flow_ok)
     pre_list = pre_board(stocks, sectors, mkt_ok)
     hist = load_history(demo, closes, pw)
     snap = snapshot(stocks, now)

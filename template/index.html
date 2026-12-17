@@ -338,7 +338,7 @@ function chkList(items,m,onlyHit){return `<ul class="chk-list">${items.filter(it
 let bf={m:"all",k:"all"};
 function filt(list){return list.filter(s=>(bf.m==="all"||s.market===bf.m)&&(bf.k==="all"||(s.style&&s.style.kind===bf.k)))}
 function filterBar(id){const b=(g,v,t)=>`<button data-g="${g}" data-v="${v}" class="${bf[g]===v?"on":""}">${t}</button>`;
-  return `<div class="seg" id="${id}">${b("m","all","전체 시장")}${b("m","KR","🇰🇷 국장")}${b("m","US","🇺🇸 미장")}</div><div class="seg" id="${id}2">${b("k","all","전체 성격")}${b("k","장투형","장투형")}${b("k","스윙형","스윙형")}${b("k","단타형","단타형")}</div>`}
+  return `<div class="seg" id="${id}2">${b("k","all","전체 성격")}${b("k","장투형","장투형")}${b("k","스윙형","스윙형")}${b("k","단타형","단타형")}</div>`}
 function bindFilter(id,fn){[id,id+"2"].forEach(x=>{const el=document.getElementById(x);if(el)el.onclick=e=>{const t=e.target.dataset;if(!t.g)return;bf[t.g]=t.v;fn()}})}
 function renderMoney(){
   const SR=D.sector_rank||{},MT=D.money_top||[];
@@ -433,7 +433,6 @@ function renderKind(kind,id){
 <td class="num">${s.style.adr}%</td><td class="num">${s.style.r1y>0?"+":""}${s.style.r1y}%</td><td class="num">${s.style.mdd}%</td>
 <td>${s.signals.map(g=>`<span class="g ${g.grade}" style="width:20px;height:20px;font-size:11px">${g.grade}</span> ${esc(g.short)}`).join("<br>")||(s.virt&&s.virt.level?`<span class="lvl sell">${s.virt.level}</span>`:"-")}</td></tr>`;
   $("#"+id).innerHTML=`<h2><span class="kind ${kind}">${kind}</span> <span class="cnt">${all.length}개 · 매수 신호 ${sig.length}개</span></h2><div class="note">${KDESC[kind]}<br>분류 기준: 단타 점수(하루 변동폭·급등 횟수·인기 순위·거래대금) vs 장투 점수(ETF·낮은 변동성·배당·대형주·200일선 상승·1년 수익·낙폭).</div>
-${`<div class="seg" id="kf_${id}">${[["all","전체 시장"],["KR","🇰🇷 국장"],["US","🇺🇸 미장"]].map(([v,t])=>`<button data-g="m" data-v="${v}" class="${bf.m===v?"on":""}">${t}</button>`).join("")}</div>`}
 ${sig.length?`<h2>이 성격의 매수 신호 종목</h2><div class="grid">${sig.slice(0,24).map(s=>`<div class="card click" data-c="${esc(s.code)}">${head(s)}${consensus(s)}${s.signals.map(x=>sigBlock(s,x)).join("")}</div>`).join("")}</div>`:""}
 <h2>전체 목록 <span class="cnt">${all.length>300?"상위 300개":""}</span></h2><div class="tw"><table><thead><tr><th>종목</th><th>현재가</th><th>등락</th><th>근거</th><th>일변동</th><th>1년</th><th>최대낙폭</th><th>신호</th></tr></thead><tbody>${all.slice(0,300).map(row).join("")}</tbody></table></div>`;
   const el=document.getElementById("kf_"+id);if(el)el.onclick=e=>{const t=e.target.dataset;if(!t.g)return;bf.m=t.v;renderStyle()};
@@ -502,8 +501,8 @@ let q="";
 function renderAll(){
   const list=filt(D.stocks).filter(s=>!q||s.name.toLowerCase().includes(q)||s.code.toLowerCase().includes(q)||(s.tags||[]).some(t=>t[0].includes(q)));
   const nk=D.stocks.filter(s=>s.market==="KR").length,nu=D.stocks.length-nk;
-  $("#all").innerHTML=`<h2>전체 종목 <span class="cnt">${D.stocks.length}개 (국장 ${nk} · 미장 ${nu}) · 누르면 상세</span></h2>
-<input id="q" placeholder="종목명·코드·그룹(예: 코스피200, S&P500) 검색" value="${esc(q)}" style="width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);font-size:14px;margin-bottom:8px">
+  $("#all").innerHTML=`<h2>전체 종목 <span class="cnt">${D.stocks.length}개 (국장만 — 미국은 시장 흐름만 봐요) · 누르면 상세</span></h2>
+<input id="q" placeholder="종목명·코드·그룹(예: 코스피200, 코스닥150) 검색" value="${esc(q)}" style="width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);font-size:14px;margin-bottom:8px">
 ${filterBar("bfl")}<div class="note">${list.length}개 표시${list.length>300?" · 상위 300개만 (검색·필터로 좁혀 보세요)":""}</div><div class="tw"><table><thead><tr><th>종목</th><th>시장</th><th>성격</th><th>현재가</th><th>등락</th><th>장세</th><th>200일선</th><th>신호</th><th>보유</th></tr></thead><tbody>
 ${list.slice(0,300).map(s=>`<tr class="click" data-c="${esc(s.code)}" style="cursor:pointer"><td><b>${esc(s.name)}</b> <span class="muted">${esc(s.code)}</span></td><td>${s.market==="KR"?"🇰🇷 국장":"🇺🇸 미장"}</td><td>${s.style?`<span class="kind ${s.style.kind}">${s.style.kind}</span>`:"-"}</td><td class="num">${fmt(s.price,s.market)}</td><td class="num">${pct(s.chg)}</td><td>${s.regime}</td><td>${s.above200?"위":"아래"}</td><td>${s.signals.map(g=>`<span class="g ${g.grade}" style="width:20px;height:20px;font-size:11px" title="${esc(g.short)}">${g.grade}</span> ${esc(g.short)}`).join("<br>")||"-"}</td><td>${s.holding?pct(s.holding.pnl_pct):"-"}</td></tr>`).join("")}</tbody></table></div>`;
   const qi=$("#q");qi.oninput=()=>{q=qi.value.trim().toLowerCase();const p=qi.selectionStart;renderAll();const n=$("#q");n.focus();n.setSelectionRange(p,p)};
@@ -649,7 +648,7 @@ ${mem.map(c=>{const n=L.filter(s=>s.signals.some(g=>g.key===c.key)).length;retur
   h+=`<h2>매도 규칙 <span class="cnt">모든 종목 보유 가정 · 강한 매도 종목부터</span></h2><div class="note">같은 뜻의 매도 규칙은 하나로 합쳐서 점검해요 (예: 리버모어 '거래량 다이버전스' = 슈퍼트레이더 '신고가인데 거래량 감소', 강창권·공돌 '종가 20일선 이탈' = 한 항목).</div><div class="sl-list">${rk.map(([k,r])=>{const l=r.list.sort((a,b)=>b.virt.score-a.virt.score);
     return `<div class="sl-row" style="cursor:default"><div class="row"><b>${esc(r.rule)}</b><span class="muted" style="font-size:12px">${esc(r.src)} · 걸린 종목 <b>${l.length}</b>개</span></div><div class="picks" style="margin-top:6px">${l.slice(0,10).map(s=>pick(s,s.virt.level?s.virt.level.replace(" ",""):"",s.virt.level==="강한 매도"?"sl":"")).join("")}${l.length>10?` <span class="muted">외 ${l.length-10}개</span>`:""}</div></div>`}).join("")}</div>`;
   h+=halfPanel()+`<h2>공통 원칙</h2>${D.catalog.principles.map(p=>`<div class="card strat"><b>${esc(p.title)}</b>${v(p.videos)}<ol>${p.rules.map(r=>`<li>${esc(r)}</li>`).join("")}</ol></div>`).join("")}
-<h2>등급과 수량</h2><div class="card strat"><ol><li>근거: 장세 상승 · 200일선 위 · 여러 매매법 동시 신호(같은 묶음은 1개로 셈) · POC 위 · 외국인+기관 순매수 · 시장 지수 양호 · 반전 캔들</li><li>4개 이상 A급, 2~3개 B급, 그 이하 C급. 역추세·하락장·200일선 아래는 C급 고정</li><li>수량 = 계좌 × 등급별 위험%(A ${D.risk_pct.A??1}% / B ${D.risk_pct.B??.7}% / C ${D.risk_pct.C??.5}%, 최대 2%) ÷ (기준가 − 손절가), 한 종목 최대 ${D.max_position_amt?"500만원(미장 약 $3,500)":"계좌의 "+D.max_position_pct+"%"}</li></ol></div>`;
+<h2>등급과 수량</h2><div class="card strat"><ol><li>근거: 장세 상승 · 200일선 위 · 여러 매매법 동시 신호(같은 묶음은 1개로 셈) · POC 위 · 외국인+기관 순매수 · 시장 지수 양호 · 반전 캔들</li><li>4개 이상 A급, 2~3개 B급, 그 이하 C급. 역추세·하락장·200일선 아래는 C급 고정</li><li>수량 = 계좌 × 등급별 위험%(A ${D.risk_pct.A??1}% / B ${D.risk_pct.B??.7}% / C ${D.risk_pct.C??.5}%, 최대 2%) ÷ (기준가 − 손절가), 한 종목 최대 ${D.max_position_amt?"500만원":"계좌의 "+D.max_position_pct+"%"}</li></ol></div>`;
   $("#rules").innerHTML=h;bindFilter("rf",renderRules);
 }
 
