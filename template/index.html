@@ -213,8 +213,16 @@ async function decrypt(pw){
   return JSON.parse(txt);
 }
 const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
+/* 개별 종목은 국장만 (미국은 지수·시장 단계·매크로·섹터 흐름만) — 예전 데이터에 미국 종목이 섞여 있어도 추천·목록에서 뺌 */
+function krOnly(D){const kr=x=>!x||!x.market||x.market==="KR";
+  D.stocks=(D.stocks||[]).filter(kr);if(D.lite)D.lite=D.lite.filter(kr);
+  D.pre=(D.pre||[]).filter(kr);D.money_top=(D.money_top||[]).filter(kr);
+  (D.track||[]).forEach(t=>{t.buy=(t.buy||[]).filter(kr);t.sell=(t.sell||[]).filter(kr)});
+  Object.values(D.discover||{}).forEach(c=>{if(c&&c.items)c.items=c.items.filter(kr)});
+  for(const k of Object.keys(D.discover||{}))if(/^us_|S&P|나스닥/.test(k))delete D.discover[k];}
 async function open(pw,remember){
   try{D=await decrypt(pw)}catch(e){$("#err").textContent="비밀번호가 맞지 않습니다.";store.del("td_pw");return}
+  krOnly(D);
   if(remember)store.set("td_pw",pw);
   $("#login").style.display="none";$("#app").style.display="block";render();
   if(window.updCheck)window.updCheck();

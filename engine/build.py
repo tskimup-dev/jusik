@@ -381,7 +381,16 @@ def load_history(demo, closes, pw=""):
         if r.status_code != 200:
             print(f"[기록] 이전 기록 없음 (HTTP {r.status_code}) — 오늘부터 쌓아요")
             return []
-        return json.loads(gzip.decompress(_decrypt(r.json(), pw)))
+        hist = json.loads(gzip.decompress(_decrypt(r.json(), pw)))
+        # 18차: 개별 종목은 국장만 — 예전 기록에 남은 미국 종목 추천은 지움
+        n0 = sum(len(h.get(k, [])) for h in hist for k in ("buy", "sell"))
+        for h in hist:
+            for k in ("buy", "sell"):
+                h[k] = [p for p in h.get(k, []) if p.get("market", "KR") in INDIVIDUAL_MARKETS]
+        n1 = sum(len(h.get(k, [])) for h in hist for k in ("buy", "sell"))
+        if n1 < n0:
+            print(f"[기록] 예전 미국 종목 추천 {n0 - n1}건 지움 (국장만)")
+        return hist
     except Exception as e:  # noqa: BLE001
         print(f"[기록] 이전 기록 불러오기 실패: {e}")
         return []
