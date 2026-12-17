@@ -1,0 +1,27 @@
+{
+ "when": "2026-12-17 08:28 UTC",
+ "old_seq_newconn_sleep0.1": {
+  "n": 150,
+  "wall_sec": 170.2,
+  "per_stock_sec": 1.135,
+  "avg_request_sec": 1.034,
+  "ok": 150,
+  "status": {
+   "200": 150
+  },
+  "2574종목_예상_분": 48.7
+ },
+ "new_session_x3": {
+  "n": 450,
+  "wall_sec": 36.0,
+  "per_stock_sec": 0.08,
+  "avg_request_sec": 0.239,
+  "ok": 450,
+  "status": {
+   "200": 450
+  },
+  "2574종목_예상_분": 3.4
+ },
+ "cpu_per_stock_sec": 0.079,
+ "cpu_2574종목_분": 3.4
+}
