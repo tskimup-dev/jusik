@@ -225,7 +225,7 @@ def market_overview(demo, count, errors):
     return out, ok
 
 
-DISCOVER_DEFAULT = {"kr_up": 8, "kr_value": 8, "kr_div": 8, "kr_foreign": 8, "kr_ipo": 6,
+DISCOVER_DEFAULT = {"kr_up": 8, "kr_value": 0, "kr_div": 0, "kr_foreign": 8, "kr_ipo": 6,  # 단타·스윙용: 가치·배당 목록은 끔
                     "us_up": 0, "us_active": 0, "us_div": 0, "max_total": 90}
 # 18차(2026-12-17): 개별 종목은 국장만. 미국은 지수·시장 단계·매크로·섹터 강도(시장 흐름)만 봄
 INDIVIDUAL_MARKETS = ("KR",)
