@@ -87,23 +87,76 @@ def index_daily(idx, count):
     return yahoo_daily(idx["code"], count)
 
 
-def kr_flow(code, days=20):
-    """최근 N일 [(날짜, 기관 순매매, 외국인 순매매)] 최근→과거"""
-    from bs4 import BeautifulSoup
+def _n(v):
+    """'+1,234' · '-56' · '12.3%' → 숫자 (없으면 0)"""
+    try:
+        return float(re.sub(r"[^0-9.\-]", "", str(v)) or 0)
+    except ValueError:
+        return 0.0
+
+
+def kr_trend(code, days=20):
+    """투자자별 매매동향 (네이버 모바일, 최근→과거): [{d, organ, foreign, indiv, fhold, close}]"""
+    js = _get(f"https://m.stock.naver.com/api/stock/{code}/trend?pageSize={int(days)}").json()
     out = []
-    for page in (1, 2):
-        r = _get(f"https://finance.naver.com/item/frgn.naver?code={code}&page={page}")
-        r.encoding = "euc-kr"
-        soup = BeautifulSoup(r.text, "html.parser")
-        for tr in soup.select("table.type2 tr"):
-            tds = [td.get_text(" ", strip=True) for td in tr.find_all("td")]
-            if len(tds) >= 9 and re.match(r"\d{4}\.\d{2}\.\d{2}", tds[0]):
-                num = lambda s: float(s.replace(",", "").replace("+", "") or 0)  # noqa: E731
-                out.append((tds[0], num(tds[5]), num(tds[6])))
-        if len(out) >= days:
-            break
-        time.sleep(0.3)
+    for x in js if isinstance(js, list) else []:
+        d = str(x.get("bizdate") or "")
+        if len(d) != 8:
+            continue
+        out.append({"d": f"{d[:4]}.{d[4:6]}.{d[6:]}", "organ": _n(x.get("organPureBuyQuant")), "foreign": _n(x.get("foreignerPureBuyQuant")),
+                    "indiv": _n(x.get("individualPureBuyQuant")), "fhold": _n(x.get("foreignerHoldRatio")), "close": _n(x.get("closePrice"))})
     return out[:days]
+
+
+def kr_flow(code, days=20):
+    """최근 N일 [(날짜, 기관 순매매, 외국인 순매매)] 최근→과거
+    18차: 예전 네이버 PC 페이지(frgn)가 GitHub에서 막혀서(빈 응답) 모바일 투자자 동향 API로 바꿈"""
+    return [(t["d"], t["organ"], t["foreign"]) for t in kr_trend(code, days)]
+
+
+def kr_integration(code):
+    """종목 종합 정보 (네이버 모바일) — 시세 요약·밸류(PER·PBR·배당)·컨센서스·리포트·동종업계·최근 5일 수급, 짧게 줄인 모양"""
+    js = _get(f"https://m.stock.naver.com/api/stock/{code}/integration").json()
+    tot = [[x.get("key"), x.get("value")] for x in (js.get("totalInfos") or []) if x.get("key")]
+    cs = js.get("consensusInfo") or {}
+    op = cs.get("recommMean")
+    try:
+        x = float(op)
+        op = "강력매수" if x >= 4.5 else "매수" if x >= 3.5 else "중립" if x >= 2.5 else "매도"
+    except (TypeError, ValueError):
+        op = op or None
+    peers = [{"c": p.get("itemCode"), "n": p.get("stockName"), "chg": _n(p.get("fluctuationsRatio")),
+              "cap": p.get("marketValue"), "r3m": p.get("threeMonthEarningRate")} for p in (js.get("industryCompareInfo") or [])[:6]]
+    res = [{"t": r.get("tit"), "b": r.get("bnm"), "d": r.get("wdt"), "id": r.get("id")} for r in (js.get("researches") or [])[:5]]
+    deal = [[str(x.get("bizdate")), _n(x.get("foreignerPureBuyQuant")), _n(x.get("organPureBuyQuant")),
+             _n(x.get("individualPureBuyQuant")), _n(x.get("foreignerHoldRatio"))] for x in (js.get("dealTrendInfos") or [])[:5]]
+    return {"tot": tot, "cons": {"target": _n(cs.get("priceTargetMean")) or None, "opinion": op, "date": cs.get("createDate")} if cs else None,
+            "res": res, "peers": peers, "deal": deal, "ind": js.get("industryCode")}
+
+
+def kr_finance(code, period="annual"):
+    """재무 요약 (네이버 모바일): 열 제목(연도·분기, 추정 여부) + 주요 행(매출·영업이익·순이익·ROE·부채비율 등)"""
+    js = _get(f"https://m.stock.naver.com/api/stock/{code}/finance/{period}").json()
+    fi = js.get("financeInfo") or {}
+    cols = [{"k": c.get("key"), "t": c.get("title"), "e": c.get("isConsensus") == "Y"} for c in fi.get("trTitleList") or []]
+    rows = []
+    for r in fi.get("rowList") or []:
+        vals = r.get("columns") or {}
+        rows.append([r.get("title"), [(vals.get(c["k"]) or {}).get("value") if isinstance(vals.get(c["k"]), dict) else vals.get(c["k"]) for c in cols]])
+    cs = js.get("corporationSummary") or {}
+    return {"cols": cols, "rows": rows, "summary": [v for v in (cs.get("comment1"), cs.get("comment2"), cs.get("comment3")) if v]}
+
+
+def kr_stock_news(code, n=6):
+    """종목 뉴스 제목·언론사·시각·링크 (본문은 안 가져옴)"""
+    js = _get(f"https://m.stock.naver.com/api/news/stock/{code}?pageSize={int(n)}&page=1").json()
+    out = []
+    for grp in js if isinstance(js, list) else []:
+        for it in grp.get("items") or []:
+            url = it.get("mobileNewsUrl") or (f"https://n.news.naver.com/mnews/article/{it.get('officeId')}/{it.get('articleId')}"
+                                              if it.get("officeId") and it.get("articleId") else None)
+            out.append({"t": it.get("titleFull") or it.get("title"), "o": it.get("officeName"), "dt": it.get("datetime"), "u": url})
+    return out[:n]
 
 
 def foreign_top(market="01", kind="buy", n=10, investor="9000"):
