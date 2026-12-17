@@ -16,7 +16,7 @@ def fill(items):
     n = len(items)
     return {"n": n, **{k: round(sum(1 for x in items if x.get(k)) / n, 2) if n else 0 for k in ("t", "o", "dt", "u")},
             "dt_shape": sorted({__import__("re").sub(r"\d", "9", x.get("dt") or "") for x in items})[:4],
-            "orgs_n": len({x.get("o") for x in items})}
+            "orgs_n": len({x.get("o") for x in items}), "econ": sum(1 for x in items if any(k in (x.get("o") or "") for k in news.ECON))}
 
 
 def main():

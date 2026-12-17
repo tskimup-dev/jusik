@@ -27,8 +27,13 @@ def _get(url, **kw):
 
 
 def _dt(s):
-    """여러 모양의 시각 → 'YYYY-MM-DD HH:MM' (모르면 원래 글자)"""
+    """여러 모양의 시각 → 'YYYY-MM-DD HH:MM' (모르면 원래 글자). 'N분 전'·'N시간 전'·'N일 전'도 바꿈"""
     s = str(s or "").strip()
+    m = re.search(r"(\d+)\s*(분|시간|일)\s*전", s)
+    if m:
+        k = int(m.group(1))
+        dt = datetime.now(KST) - (timedelta(minutes=k) if m.group(2) == "분" else timedelta(hours=k) if m.group(2) == "시간" else timedelta(days=k))
+        return dt.strftime("%Y-%m-%d %H:%M")
     d = re.sub(r"\D", "", s)
     if len(d) >= 12:
         return f"{d[:4]}-{d[4:6]}-{d[6:8]} {d[8:10]}:{d[10:12]}"
@@ -88,7 +93,8 @@ def korea_kr(kind="press", n=20, econ_only=True):
         title = re.sub(r"\s+", " ", t.get_text(" ", strip=True))
         if not title:
             continue
-        org = re.sub(r"\s*\|?\s*20\d\d[.\-]\d\d[.\-]\d\d.*$", "", src_txt).strip(" |·") or "정부"
+        org = re.sub(r"20\d\d[.\-]\d\d[.\-]\d\d\.?|\d\d:\d\d", " ", src_txt)
+        org = re.sub(r"\s+", " ", org).strip(" |·-") or "정부"
         view = "briefing/pressReleaseView.do" if kind == "press" else "news/policyNewsView.do"
         rows.append({"t": title, "o": org, "dt": _dt(src_txt or a.get_text(" ", strip=True)),
                      "u": f"https://www.korea.kr/{view}?newsId={nid.group(1)}", "src": "정책브리핑"})

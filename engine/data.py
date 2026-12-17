@@ -155,7 +155,9 @@ def kr_stock_news(code, n=6):
         for it in grp.get("items") or []:
             url = it.get("mobileNewsUrl") or (f"https://n.news.naver.com/mnews/article/{it.get('officeId')}/{it.get('articleId')}"
                                               if it.get("officeId") and it.get("articleId") else None)
-            out.append({"t": it.get("titleFull") or it.get("title"), "o": it.get("officeName"), "dt": it.get("datetime"), "u": url})
+            d = re.sub(r"\D", "", str(it.get("datetime") or ""))
+            out.append({"t": it.get("titleFull") or it.get("title"), "o": it.get("officeName"),
+                        "dt": f"{d[:4]}-{d[4:6]}-{d[6:8]} {d[8:10]}:{d[10:12]}" if len(d) >= 12 else it.get("datetime"), "u": url})
     return out[:n]
 
 
