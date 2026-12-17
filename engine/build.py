@@ -501,6 +501,39 @@ LEADERS = {}  # 오늘 업종 대장 {코드: (같은 업종 +5% 종목 수, 업
 LEAD_DAY = time.strftime("%Y%m%d", time.gmtime(time.time() + 9 * 3600))
 
 
+FETCH_WORKERS = 3   # 일봉을 동시에 받는 수 (네이버에 무리 주지 않게 작게)
+FETCH_AHEAD = 30    # 분석보다 앞서 미리 받아 둘 종목 수 (메모리 지킴)
+
+
+class Prefetch:
+    """일봉을 분석보다 몇 종목 앞서 미리 받아 둠 — 네트워크 기다리는 시간을 분석 시간과 겹쳐서 전체 시간을 줄임"""
+
+    def __init__(self, items, fn, want, workers=FETCH_WORKERS, ahead=FETCH_AHEAD):
+        from concurrent.futures import ThreadPoolExecutor
+        self.items, self.fn, self.want, self.ahead = items, fn, want, ahead
+        self.ex = ThreadPoolExecutor(workers)
+        self.fut, self.nxt = {}, 0
+
+    def get(self, i):
+        while self.nxt < len(self.items) and self.nxt <= i + self.ahead:
+            if self.want(self.items[self.nxt]):
+                self.fut[self.nxt] = self.ex.submit(self.fn, self.items[self.nxt])
+            self.nxt += 1
+        f = self.fut.pop(i, None)
+        return f.result() if f else self.fn(self.items[i])
+
+    def close(self):
+        self.ex.shutdown(wait=False, cancel_futures=True)
+
+
+T0 = time.time()
+
+
+def lap(what):
+    """단계별 걸린 시간 (Actions 기록에서 어디가 오래 걸리는지 보려고)"""
+    print(f"[시간] {what}: 시작 후 {(time.time() - T0) / 60:.1f}분", flush=True)
+
+
 def main():
     demo = "--demo" in sys.argv
     pw = "demo" if demo else os.environ.get("SITE_PASSWORD", "")
@@ -517,6 +550,7 @@ def main():
     errors = []
 
     indices, mkt_ok = market_overview(demo, count, errors)
+    lap("지수·시장 현황")
     items, seen, tags = [], set(), {}
     for h in pf.get("holdings", []):
         items.append({**h, "_holding": True})
@@ -540,6 +574,7 @@ def main():
                 items.append({"code": it["code"], "name": it["name"], "market": it["market"]})
                 seen.add(it["code"])
 
+    lap("발굴 목록")
     # 지수 구성 종목 (코스피200·코스닥150·나스닥100·S&P500): 가볍게 분석
     n_core = len(items)
     ucfg = {"kospi200": True, "kosdaq150": True, "nasdaq100": True, "sp500": True, **pf.get("universe", {})}
@@ -588,6 +623,9 @@ def main():
             bulk = data.yahoo_bulk(us, count)
             print(f"[지수] 미국 일괄 시세 {len(bulk)}/{len(us)}개")
     print(f"분석 대상: 핵심 {n_core}개 + 지수 구성 {len(items) - n_core}개")
+    lap("지수 구성·업종·주도주·미국 일괄 시세")
+    pre = None if demo else Prefetch(items, lambda x: data.daily(x, count),
+                                     want=lambda x: not (x.get("_u") and x.get("market", "KR") == "US"))
 
     stocks, bt_all = [], {s.key: [] for s in ALL}
     closes = {}  # 추천 기록 추적용: 종목별 최근 40일 종가
@@ -607,7 +645,7 @@ def main():
                     raise ValueError("야후 일괄 시세 없음")
                 bars, src = bulk[it["code"]], "yahoo"
             else:
-                bars, src = data.daily(it, count)
+                bars, src = pre.get(n)
             if len(bars) < 30:
                 raise ValueError(f"상장 기간이 짧아 분석 불가 ({len(bars)}일)")
             B = prepare(bars)
@@ -629,8 +667,6 @@ def main():
                 good = [g for g in res["signals"] if g["grade"] in ("A", "B")]
                 pre_ok = res.get("pre") and res["pre"]["score"] >= 4
                 if not good and len({g["fam"] for g in res["signals"]}) < 2 and not pre_ok and not strong:
-                    if not demo:
-                        time.sleep(0.1)
                     continue  # 전체 훑기: A·B급 신호(또는 2갈래 이상 동시 신호)가 없으면 저장하지 않음 (용량·시간 절약)
                 n_scan_kept += 1
             if mkt == "KR" and (not light or res["signals"] or strong):
@@ -693,9 +729,14 @@ def main():
             else:
                 errors.append(f"{it.get('name', it['code'])}: {type(e).__name__} {e}")
                 traceback.print_exc()
-        if not demo:
-            time.sleep(0.1 if light else 0.4)
+        if not demo and not light:
+            time.sleep(0.2)  # 핵심 종목은 수급·컨센서스·공시까지 여러 번 받으니 조금 쉬어 감
+        if (n + 1) % 500 == 0:
+            lap(f"종목 분석 {n + 1}/{len(items)}")
 
+    if pre:
+        pre.close()
+    lap(f"종목 분석 {len(items)}개 끝")
     if n_scan:
         print(f"[전체] 훑은 종목 {n_scan}개 중 신호 있는 {n_scan_kept}개만 저장")
     summary = {}
@@ -733,6 +774,7 @@ def main():
         alerts = extra.kind_alerts(print)
         research = extra.naver_research([s["code"] for s in stocks if s["market"] == "KR"], print)
         mac = extra.macro(print)
+        lap("시장경보·리포트·매크로")
     for s in stocks:
         a = alerts.get(extra._norm(s["name"])) if s["market"] == "KR" else None
         if a:
@@ -764,7 +806,7 @@ def main():
     hist = hist[-90:]
     track = track_history(hist, closes)
     payload = {
-        "generated": now.strftime("%Y-%m-%d %H:%M KST"), "demo": demo, "live": live,
+        "generated": now.strftime("%Y-%m-%d %H:%M KST"), "build_min": max(1, round((time.time() - T0) / 60)), "demo": demo, "live": live,
         "account": pf.get("account", {}), "risk_pct": pf.get("risk_pct", {}),
         "max_position_pct": pf.get("max_position_pct", 30), "bt_days": bt_days,
         "indices": indices, "market_ok": mkt_ok, "foreign": fx, "phase": phase, "sector_rank": sec_rank,
@@ -794,6 +836,7 @@ def main():
     print(f"공시: {sum(1 for x in stocks if x.get('filings'))}개 종목 (DART 키 {'있음' if os.environ.get('DART_API_KEY') else '없음 → 국내 공시 생략'})")
     print(f"컨센서스 목표가: {sum(1 for x in stocks if x.get('consensus'))}/{len(stocks)}개")
     print(f"완료: 종목 {len(stocks)}개, 오류 {len(errors)}건, 원본 {len(raw) // 1024}KB → site/index.html")
+    lap("전체 끝")
     for e in errors:
         print("  ·", e)
 

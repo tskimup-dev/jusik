@@ -214,6 +214,7 @@ async function open(pw,remember){
   try{D=await decrypt(pw)}catch(e){$("#err").textContent="비밀번호가 맞지 않습니다.";store.del("td_pw");return}
   if(remember)store.set("td_pw",pw);
   $("#login").style.display="none";$("#app").style.display="block";render();
+  if(window.updCheck)window.updCheck();
 }
 $("#lf").addEventListener("submit",e=>{e.preventDefault();$("#err").textContent="여는 중…";open($("#pw").value,$("#rem").checked)});
 if(!ENC){$("#err").textContent="데이터가 아직 생성되지 않았습니다."}
@@ -682,6 +683,18 @@ document.addEventListener("click",e=>{const st=e.target.closest("[data-fav]");
   let timer=null;
   const say=t=>{box.hidden=false;msg.textContent=t;};
   const hdr=()=>({"Authorization":"Bearer "+store.get("gh_tok"),"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"});
+  const typ=()=>D&&D.build_min?`보통 ${D.build_min}분쯤`:"보통 1시간쯤";  // 지난번 업데이트에 실제로 걸린 시간
+  const genT=()=>{const m=((D&&D.generated)||"").match(/(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})/);return m?Date.parse(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:00+09:00`):0};
+  async function newer(){  // 이 화면보다 새 데이터가 이미 배포돼 있으면 다시 불러옴 (한 번만)
+    try{
+      const r=((await fetch(`${API}/workflows/${WF}/runs?status=success&per_page=1`,{headers:hdr(),cache:"no-store"}).then(x=>x.json())).workflow_runs||[])[0];
+      const g=genT();if(!r||!g||Date.parse(r.updated_at)<=g+5*60000)return false;
+      let done=null;try{done=sessionStorage.getItem("reloaded_for")}catch(e){}
+      if(done===String(r.id))return false;
+      try{sessionStorage.setItem("reloaded_for",String(r.id))}catch(e){}
+      say("이 화면보다 새 데이터가 이미 나와 있어요. 새 데이터로 다시 불러올게요…");setTimeout(()=>location.reload(),3000);return true;
+    }catch(e){return false}
+  }
   async function latest(){
     const r=await fetch(`${API}/workflows/${WF}/runs?per_page=1`,{headers:hdr(),cache:"no-store"});
     if(r.status===401||r.status===403||r.status===404) throw new Error("tok");
@@ -692,8 +705,14 @@ document.addEventListener("click",e=>{const st=e.target.closest("[data-fav]");
     const tick=async()=>{
       try{
         const r=await fetch(`${API}/runs/${id}`,{headers:hdr(),cache:"no-store"}).then(x=>x.json());
-        const m=Math.max(0,Math.round((Date.now()-t0)/60000));
-        if(r.status!=="completed"){say(`업데이트 진행 중… ${m}분 지남 (보통 20~25분 걸려요. 이 창을 닫아도 계속 진행돼요)`);return;}
+        if(await newer()){clearInterval(timer);return;}
+        if(r.status!=="completed"){
+          let st=null;  // 실제로 데이터 수집을 시작한 시각 (앞선 업데이트를 기다리는 동안은 없음)
+          try{const b=((await fetch(`${API}/runs/${id}/jobs`,{headers:hdr(),cache:"no-store"}).then(x=>x.json())).jobs||[])[0];
+            if(b&&b.started_at&&b.status!=="queued")st=Date.parse(b.started_at);}catch(e){}
+          if(!st)say(`앞선 업데이트가 끝나길 기다리는 중… ${Math.max(0,Math.round((Date.now()-t0)/60000))}분째 (끝나면 바로 이어서 시작하고, ${typ()} 걸려요. 이 창을 닫아도 계속 진행돼요)`);
+          else say(`업데이트 진행 중… ${Math.max(0,Math.round((Date.now()-st)/60000))}분 지남 (${typ()} 걸려요. 이 창을 닫아도 계속 진행돼요)`);
+          return;}
         clearInterval(timer);
         if(r.conclusion==="success"){say("업데이트 완료! 1분 뒤 새 데이터로 다시 불러와요.");setTimeout(()=>location.reload(),60000);}
         else{say(`업데이트 실패(${r.conclusion}). 잠시 뒤 다시 눌러 주세요.`);btn.disabled=false;}
@@ -717,7 +736,7 @@ document.addEventListener("click",e=>{const st=e.target.closest("[data-fav]");
         const n=await latest();
         if(n&&Date.parse(n.created_at)>=t0-60000&&(!cur||n.id!==cur.id)){watch(n.id,Date.parse(n.created_at));return;}
       }
-      say("요청은 보냈어요. 20~25분 뒤 새로고침해 주세요.");btn.disabled=false;
+      say(`요청은 보냈어요. ${typ()} 걸리니 그 뒤에 새로고침해 주세요.`);btn.disabled=false;
     }catch(e){
       btn.disabled=false;
       if(e.message==="tok"){store.del("gh_tok");tokBox.hidden=false;say("토큰이 맞지 않거나 만료됐어요. 새 토큰을 넣어 주세요.");}
@@ -725,6 +744,7 @@ document.addEventListener("click",e=>{const st=e.target.closest("[data-fav]");
     }
   }
   btn.addEventListener("click",run);
+  window.updCheck=()=>{if(store.get("gh_tok"))newer();};  // 비밀번호로 연 뒤: 이 화면이 오래됐으면 새 데이터로
   $("#tokSave").addEventListener("click",()=>{const v=$("#tokIn").value.trim();if(!v)return;store.set("gh_tok",v);$("#tokIn").value="";run();});
   $("#tokDel").addEventListener("click",e=>{e.preventDefault();store.del("gh_tok");tokBox.hidden=false;say("토큰을 지웠어요.");});
 })();

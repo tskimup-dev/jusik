@@ -13,10 +13,16 @@ UA = {
 }
 
 
+# 연결을 다시 쓰는 세션: 종목마다 새로 접속(암호화 연결 맺기)하던 시간을 줄임. 여러 스레드가 같이 써도 됨
+_S = requests.Session()
+_S.headers.update(UA)
+_S.mount("https://", requests.adapters.HTTPAdapter(pool_connections=8, pool_maxsize=16, max_retries=0))
+
+
 def _get(url):
     for k in range(3):
         try:
-            r = requests.get(url, headers=UA, timeout=15)
+            r = _S.get(url, timeout=15)
             r.raise_for_status()
             return r
         except Exception:  # noqa: BLE001
