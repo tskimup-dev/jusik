@@ -23,6 +23,7 @@ import backtest  # noqa: E402
 import data  # noqa: E402
 import universe  # noqa: E402
 import extra  # noqa: E402
+import news  # noqa: E402
 from analyze import analyze, strategy_catalog  # noqa: E402
 from ind import prepare, regime  # noqa: E402
 from strategies import ALL  # noqa: E402
@@ -507,6 +508,51 @@ LEADERS = {}  # 오늘 업종 대장 {코드: (같은 업종 +5% 종목 수, 업
 LEAD_DAY = time.strftime("%Y%m%d", time.gmtime(time.time() + 9 * 3600))
 
 
+def slim(s):
+    """가볍게 저장하는 전체 훑기 종목(신호 없음)은 화면에 필요한 것만 — 2,500개 넘게 담아도 휴대폰에서 열리게"""
+    if not s.get("light"):
+        return s
+    v = s.get("virt") or {}
+    out = {k: s[k] for k in ("code", "name", "market", "date", "price", "chg", "regime", "above200", "atr", "adr", "signals", "buy_level",
+                             "pre", "tier", "light", "source", "tags", "consensus", "sector", "industry", "money", "combo", "fs", "data_bad")
+           if k in s}
+    out["virt"] = {"score": v.get("score", 0), "level": v.get("level", ""),
+                   "items": [{"rule": i.get("rule"), "hit": True} for i in v.get("items", []) if i.get("hit")][:6]}
+    st = s.get("style") or {}
+    out["style"] = {k: st[k] for k in ("kind", "adr", "r1y", "mdd") if k in st} or None
+    f = s.get("fund")
+    if f:
+        out["fund"] = {"tot": f.get("tot"), "cons": f.get("cons"), "deal": f.get("deal"), "peers": (f.get("peers") or [])[:3],
+                       "res": (f.get("res") or [])[:3]}
+    out["backtest"], out["chart"], out["flow"] = {}, None, None
+    return out
+
+
+def _cons(fund):
+    c = (fund or {}).get("cons") or {}
+    return {"target": c.get("target"), "opinion": c.get("opinion")} if c.get("target") else None
+
+
+def demo_fund(it, bars):
+    p = bars[-1]["c"]
+    return {"tot": [["시총", "1조 2,345억"], ["PER", "12.3배"], ["PBR", "1.1배"], ["배당수익률", "1.8%"], ["외인소진율", "23.4%"],
+                    ["52주 최고", f"{p * 1.3:,.0f}"], ["52주 최저", f"{p * 0.7:,.0f}"]],
+            "cons": {"target": round(p * 1.2), "opinion": "매수", "date": "2026-12-10"},
+            "res": [{"t": "데모 리포트: 실적 개선 기대", "b": "데모증권", "d": "2026-12-10", "id": 1}],
+            "peers": [{"c": "D00101", "n": "데모상승A", "chg": 1.2, "cap": "5,000", "r3m": "12.3"}],
+            "deal": [["20261217", 12000, -3000, -9000, 23.4], ["20261216", 8000, 2000, -10000, 23.3]], "ind": "278"}
+
+
+def demo_fin():
+    t = {"cols": [{"k": "2023", "t": "2023.12.", "e": False}, {"k": "2024", "t": "2024.12.", "e": False}, {"k": "2025", "t": "2025.12.", "e": True}],
+         "rows": [["매출액", ["1,000", "1,200", "1,350"]], ["영업이익", ["100", "130", "160"]], ["당기순이익", ["70", "95", "120"]],
+                  ["ROE", ["8.1", "9.5", "10.2"]], ["부채비율", ["80", "75", "70"]]], "summary": ["데모: 매출이 늘고 있어요"]}
+    return {"y": t, "q": t}
+
+
+from concurrent.futures import ThreadPoolExecutor  # noqa: E402
+XPOOL = ThreadPoolExecutor(3)  # 신호 종목의 재무(연간·분기)·종목 뉴스를 동시에 받는 데 씀
+
 FETCH_WORKERS = 3   # 일봉을 동시에 받는 수 (네이버에 무리 주지 않게 작게)
 FETCH_AHEAD = 30    # 분석보다 앞서 미리 받아 둘 종목 수 (메모리 지킴)
 
@@ -636,8 +682,18 @@ def main():
             print(f"[지수] 미국 일괄 시세 {len(bulk)}/{len(us)}개")
     print(f"분석 대상: 핵심 {n_core}개 + 지수 구성 {len(items) - n_core}개")
     lap("지수 구성·업종·주도주·미국 일괄 시세(섹터 흐름용)")
-    pre = None if demo else Prefetch(items, lambda x: data.daily(x, count),
-                                     want=lambda x: not (x.get("_u") and x.get("market", "KR") == "US"))
+    def fetch_one(x):
+        """일봉 + (국내면) 네이버 종목 종합정보(밸류·컨센서스·리포트·동종업계·5일 수급)를 함께 미리 받음"""
+        bars, src = data.daily(x, count)
+        fund = None
+        if x.get("market", "KR") == "KR" and re.fullmatch(r"\d{6}", str(x["code"])):
+            try:
+                fund = data.kr_integration(x["code"])
+            except Exception:  # noqa: BLE001
+                fund = None
+        return bars, src, fund
+    pre = None if demo else Prefetch(items, fetch_one, want=lambda x: not (x.get("_u") and x.get("market", "KR") == "US"))
+    n_light = 0
 
     stocks, bt_all = [], {s.key: [] for s in ALL}
     mkt_only = []  # 미국 지수 구성 종목: 섹터 강도용 재료 (사이트에 종목으로는 안 나옴)
@@ -651,14 +707,16 @@ def main():
         light = bool(it.get("_u"))
         scan = bool(it.get("_scan"))
         try:
+            fund = None
             if demo:
                 bars, src = data.demo_daily(n + 1, count, 50000 if mkt == "KR" else 150), "demo"
+                fund = demo_fund(it, bars) if mkt == "KR" else None
             elif light and mkt == "US":
                 if it["code"] not in bulk:
                     raise ValueError("야후 일괄 시세 없음")
                 bars, src = bulk[it["code"]], "yahoo"
             else:
-                bars, src = pre.get(n)
+                bars, src, fund = pre.get(n)
             if len(bars) < 30:
                 raise ValueError(f"상장 기간이 짧아 분석 불가 ({len(bars)}일)")
             B = prepare(bars)
@@ -687,7 +745,14 @@ def main():
                 good = [g for g in res["signals"] if g["grade"] in ("A", "B")]
                 pre_ok = res.get("pre") and res["pre"]["score"] >= 4
                 if not good and len({g["fam"] for g in res["signals"]}) < 2 and not pre_ok and not strong:
-                    continue  # 전체 훑기: A·B급 신호(또는 2갈래 이상 동시 신호)가 없으면 저장하지 않음 (용량·시간 절약)
+                    # 18차: 코스피·코스닥 보통주는 빠짐없이 조회되게 가볍게 저장 (차트·백테스트·수급 상세는 생략해 용량 절약)
+                    sc = sec_map.get(it["code"])
+                    res.update(tier="s", light=True, mraw=mr, source=src, tags=tags.get(it["code"], []), fund=fund,
+                               consensus=_cons(fund), backtest={}, chart=None)
+                    res["sector"], res["industry"] = (sc if sc else ("미분류", ""))
+                    stocks.append(res)
+                    n_light += 1
+                    continue
                 n_scan_kept += 1
             if mkt == "KR" and (not light or res["signals"] or strong):
                 try:
@@ -700,17 +765,36 @@ def main():
                 res = analyze(it, B, pf, flow, mkt_ok.get(mkt, True), tg)
             res["tier"] = "u" if light else "core"
             res["mraw"] = mr
+            res["fund"] = fund
             sc = sec_map.get(it["code"])
             res["sector"], res["industry"] = (sc if sc else ("미분류", ""))
             res["source"] = src
             res["tags"] = tags.get(it["code"], [])
-            if not demo and (not light or res["signals"]):
+            if mkt == "KR" and fund:
+                res["consensus"] = _cons(fund)  # 종합정보에 들어 있어서 따로 안 받음
+            elif not demo and (not light or res["signals"]):
                 try:
                     res["consensus"] = data.consensus(it)
                 except Exception:  # noqa: BLE001
                     res["consensus"] = None
             elif demo:
                 res["consensus"] = {"target": round(res["price"] * 1.18, 2), "opinion": "매수"}
+            # 신호·핵심 종목: 재무 요약(연간·분기)과 종목 뉴스도 (단타·스윙 재료 확인용)
+            if mkt == "KR" and (not light or res["signals"] or strong):
+                if demo:
+                    res["fin"], res["snews"] = demo_fin(), [{"t": f"데모: {res['name']} 관련 소식", "o": "데모일보", "dt": "2026-12-17 09:00", "u": "https://example.com"}]
+                else:
+                    fy, fq, sn = (XPOOL.submit(data.kr_finance, it["code"], "annual"), XPOOL.submit(data.kr_finance, it["code"], "quarter"),
+                                  XPOOL.submit(data.kr_stock_news, it["code"], 6))  # 세 가지를 동시에
+
+                    def _r(f, d):
+                        try:
+                            return f.result()
+                        except Exception:  # noqa: BLE001
+                            return d
+                    y, q = _r(fy, None), _r(fq, None)
+                    res["fin"] = {"y": y, "q": q} if (y or q) else None
+                    res["snews"] = _r(sn, [])
             # 공시: 핵심 종목과 신호가 난 종목만
             if not demo and (not light or res["signals"] or res["virt"]["level"]):
                 try:
@@ -758,7 +842,7 @@ def main():
         pre.close()
     lap(f"종목 분석 {len(items)}개 끝")
     if n_scan:
-        print(f"[전체] 훑은 종목 {n_scan}개 중 신호 있는 {n_scan_kept}개만 저장")
+        print(f"[전체] 훑은 종목 {n_scan}개: 신호 있는 {n_scan_kept}개 자세히 + 나머지 {n_light}개 가볍게 저장")
     summary = {}
     for s in ALL:
         trs = bt_all[s.key]
@@ -793,11 +877,17 @@ def main():
         research = {s["code"]: {"items": [{"date": "2026-12-05", "broker": "데모증권", "title": "목표주가 상향 — 실적 개선", "tp": round(s["price"] * 1.3), "dir": "상향"}],
                                 "n": 1, "up": 1, "down": 0} for s in kr[1:4]}
         mac = extra.demo_macro()
+        news_now = news.demo()
     else:
         alerts = extra.kind_alerts(print)
         research = extra.naver_research([s["code"] for s in stocks if s["market"] == "KR"], print)
         mac = extra.macro(print)
-        lap("시장경보·리포트·매크로")
+        try:
+            news_now = news.collect(print)  # 업데이트 시점 뉴스 (자동매매가 15분마다 올리는 최신 뉴스가 있으면 사이트가 그걸 먼저 보여 줌)
+        except Exception as e:  # noqa: BLE001
+            news_now = None
+            print(f"[뉴스] 실패: {e}")
+        lap("시장경보·리포트·매크로·뉴스")
     for s in stocks:
         a = alerts.get(extra._norm(s["name"])) if s["market"] == "KR" else None
         if a:
@@ -832,12 +922,13 @@ def main():
     hist = hist[-90:]
     track = track_history(hist, closes)
     payload = {
-        "generated": now.strftime("%Y-%m-%d %H:%M KST"), "build_min": max(1, round((time.time() - T0) / 60)), "demo": demo, "live": live,
+        "generated": now.strftime("%Y-%m-%d %H:%M KST"), "news": news_now, "build_min": max(1, round((time.time() - T0) / 60)), "demo": demo, "live": live,
         "account": pf.get("account", {}), "risk_pct": pf.get("risk_pct", {}),
         "max_position_pct": pf.get("max_position_pct", 30), "bt_days": bt_days,
         "indices": indices, "market_ok": mkt_ok, "foreign": fx, "phase": phase, "sector_rank": sec_rank,
         "money_top": money_board(stocks),
-        "stocks": stocks,
+        "stocks": [x for x in stocks if not x.get("light")],
+        "lite": [slim(x) for x in stocks if x.get("light")],  # 신호 없는 코스피·코스닥 보통주 (검색·전체 종목·상세용)
         "sectors": sectors, "pre": pre_list,
         "discover": {**{c: {"label": universe.CATS[c], "items": v} for c, v in disc.items()},
                      **{"idx_" + g: {"label": g + (" (시총 상위 근사)" if g in ("코스피200", "코스닥150") else ""), "items": v}
