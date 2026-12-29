@@ -68,6 +68,7 @@ h2 .cnt{font-size:12px;color:var(--sub);font-weight:500}
 .nm{font-weight:700;font-size:15px}.cd{font-size:12px;color:var(--sub);margin-left:6px}
 .px{font-size:15px;font-weight:600}
 .tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:99px;background:var(--soft);color:var(--sub);font-weight:600;margin-right:4px}
+.rd{margin-top:10px;border-top:1px solid var(--line);padding-top:10px}.rdr{display:grid;grid-template-columns:76px minmax(110px,auto) 1fr;gap:4px 10px;align-items:baseline;padding:6px 0;border-bottom:1px solid var(--line);font-size:13.5px}.rdr>span:first-child{color:var(--sub);font-weight:600}.rdr .tag{justify-self:start;font-size:12px;margin:0}@media(max-width:620px){.rdr{grid-template-columns:70px 1fr}.rdr>span:last-child{grid-column:1/-1}}.kd{margin:14px 0 6px;font-size:15px}.kd small{font-weight:500;color:var(--sub);font-size:12px}.ba{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr))}.ba svg{width:100%;height:auto;display:block;background:var(--soft);border-radius:10px;margin:8px 0}.ba text{font-size:11px;fill:var(--sub)}.ba ul{margin:6px 0 0;padding-left:18px;font-size:13.5px;line-height:1.7}
 .tag.상승{color:var(--up)}.tag.하락{color:var(--down)}
 .g{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:7px;color:#fff;font-weight:800;font-size:13px}
 .g.A{background:var(--A)}.g.B{background:var(--B)}.g.C{background:var(--C)}
@@ -194,7 +195,7 @@ table.wrap td.tx{white-space:normal;text-align:left;min-width:240px}
       <div data-sg="1" hidden><button data-t="buy">오늘의 추천</button><button data-t="pre">내일 볼 종목</button><button data-t="sell">파는 때</button><button data-t="hist">추천 기록</button></div>
       <div data-sg="2" hidden><button data-t="money">주도 업종·돈의 이동</button><button data-t="sec">업종 순위</button><button data-t="y27">2027 흐름</button></div>
       <div data-sg="3" hidden><button data-t="fav">즐겨찾기</button><button data-t="all">전체 종목</button><button data-t="disc">발굴</button><button data-t="k_dan">단타형</button><button data-t="k_swing">스윙형</button></div>
-      <div data-sg="4" hidden><button data-t="rules">매매 규칙 6개</button><button data-t="rank">시험 순위</button><button data-t="study">인사이트·영상</button></div>
+      <div data-sg="4" hidden><button data-t="rules">매매 규칙 6개</button><button data-t="rank">시험 순위</button><button data-t="study">인사이트·영상</button><button data-t="basic">차트 기초</button></div>
     </div>
   </header>
   <section id="today" class="on"></section>
@@ -213,6 +214,7 @@ table.wrap td.tx{white-space:normal;text-align:left;min-width:240px}
   <section id="rank"></section>
   <section id="y27"></section>
   <section id="study"></section>
+  <section id="basic"></section>
   <section id="rules"></section>
   <div class="foot" id="foot"></div>
 </div>
@@ -266,7 +268,7 @@ const ymd=d=>/^\d{8}$/.test(d)?`${d.slice(0,4)}.${d.slice(4,6)}.${d.slice(6)}`:d
 const strat=k=>(D.catalog.strategies.find(s=>s.key===k)||D.catalog.strategies.find(s=>s.key===(D.catalog.alias||{})[k])||{short:k||"-"});
 
 /* ── 차트 (SVG 캔들) ── */
-function chart(st,{h=220,n=90,levels=[],box=null}={}){
+function chart(st,{h=220,n=90,levels=[],box=null,ln=false}={}){
   if(!st.chart)return `<div class="note">지금 매수 신호가 없는 종목이라 차트는 생략했어요 (용량 절약). 실시간 차트·호가·수급은 자동매매 페이지 '종목 조회'에서 볼 수 있어요.</div>`;
   const C=st.chart,L=C.c.length,s=Math.max(0,L-n),W=640,H=h,pr=58,vh=Math.round(H*.16),ph=H-vh-18;
   const idx=[...Array(L-s).keys()].map(i=>i+s);
@@ -287,11 +289,14 @@ function chart(st,{h=220,n=90,levels=[],box=null}={}){
   [["sma20","#e0a100"],["sma60","#2aa876"],["sma200","#9b59d0"]].forEach(([k,col])=>{
     const pts=idx.map((i,k2)=>C[k][i]==null?null:`${x(k2).toFixed(1)},${y(C[k][i]).toFixed(1)}`).filter(Boolean);
     if(pts.length>1)g+=`<polyline points="${pts.join(" ")}" fill="none" stroke="${col}" stroke-width="1.3"/>`});
+  const LN=ln&&C.ln;if(LN){const sg2=(z,c)=>{if(!z)return;const f=i=>z.pa+(z.pb-z.pa)*(i-z.a)/(z.b-z.a),a=Math.max(z.a,s);g+=`<line x1="${x(a-s)}" y1="${y(f(a))}" x2="${x(z.b-s)}" y2="${y(z.pb)}" stroke="${c}" stroke-width="2" opacity=".9"/>`};
+    const lv2=(z,c,t)=>{if(!z||z.p>hi||z.p<lo)return;g+=`<line x1="0" x2="${W-pr}" y1="${y(z.p)}" y2="${y(z.p)}" stroke="${c}" stroke-width="1.3" stroke-dasharray="7 5"/><text x="4" y="${y(z.p)-4}" style="fill:${c};font-weight:700">${t} ${Math.round(z.p).toLocaleString()}</text>`};
+    lv2(LN.res,"#d9480f","저항");lv2(LN.sup,"#1971c2","지지");sg2(LN.up,"#e8590c");sg2(LN.down,"#364fc7")}
   levels.forEach(l=>{if(l.y==null||l.y>hi||l.y<lo)return;const yy=y(l.y);
     g+=`<line x1="0" x2="${W-pr}" y1="${yy}" y2="${yy}" stroke="${l.c}" stroke-width="1.2" stroke-dasharray="${l.dash||"5 4"}"/><rect x="${W-pr}" y="${yy-8}" width="${pr}" height="16" fill="${l.c}"/><text x="${W-pr+3}" y="${yy+4}" style="fill:#fff">${esc(l.t)}</text>`});
   const id="c"+Math.random().toString(36).slice(2);
   setTimeout(()=>hover(id,st,idx,cw),0);
-  return `<svg class="ch" id="${id}" viewBox="0 0 ${W} ${H}">${g}<line class="xh" y1="0" y2="${H-14}" stroke="var(--sub)" stroke-width=".6" opacity="0"/></svg><div class="tip" id="${id}t">20일선 <span style="color:#e0a100">━</span> 60일선 <span style="color:#2aa876">━</span> 200일선 <span style="color:#9b59d0">━</span></div>`;
+  return `<svg class="ch" id="${id}" viewBox="0 0 ${W} ${H}">${g}<line class="xh" y1="0" y2="${H-14}" stroke="var(--sub)" stroke-width=".6" opacity="0"/></svg><div class="tip" id="${id}t">20일선 <span style="color:#e0a100">━</span> 60일선 <span style="color:#2aa876">━</span> 200일선 <span style="color:#9b59d0">━</span>${LN?` · 오름 추세선 <span style="color:#e8590c">━</span> 내림 추세선 <span style="color:#364fc7">━</span> 지지 <span style="color:#1971c2">┅</span> 저항 <span style="color:#d9480f">┅</span>`:""}</div>`;
 }
 function hover(id,st,idx,cw){const el=document.getElementById(id);if(!el)return;const C=st.chart,xh=el.querySelector(".xh"),tip=document.getElementById(id+"t"),def=tip.innerHTML;
   const mv=e=>{const r=el.getBoundingClientRect(),p=(e.touches?e.touches[0]:e),sx=(p.clientX-r.left)/r.width*640,k=Math.min(idx.length-1,Math.max(0,Math.floor(sx/cw)));
@@ -418,12 +423,18 @@ ${list.slice(0,300).map(s=>`<tr class="click" data-c="${esc(s.code)}" style="cur
 
 /* ── 상세 ── */
 const ALLS=()=>ALLS.v||(ALLS.v=[...D.stocks,...(D.lite||[])]);  // 자세한 종목 + 가볍게 저장한 나머지 보통주
+/* 차트 읽기: 일봉·거래량·이평선·추세선·지지저항·수급을 쉬운 말로 (참고. 추천에는 쓰지 않음) */
+const rc={1:["좋음","okfit"],0:["보통",""],"-1":["주의","hard"]};
+function evTag(s){return s.ev?` <span class="tag hard">⚠ ${esc(s.ev)}</span>`:""}
+function readPanel(s){const R=s.read||[];if(!R.length&&!s.ev)return"";
+  return `<div class="rd"><b>차트 읽기</b> <span class="muted">참고만 해요 · 추천 순위에는 쓰지 않아요</span>${s.ev?`<div class="rdr"><span>배당·권리</span><span class="tag hard">⚠ ${esc(s.ev)}</span><span>${s.evbig?"이 날은 주가가 낮아져 시작할 수 있어요. 손절이 원치 않게 걸릴 수 있으니 들고 갈지 정하세요":"배당락 날부터 사면 이번 배당은 받지 못해요"}</span></div>`:""}${R.map(x=>`<div class="rdr"><span>${esc(x.k)}</span><span class="tag ${rc[x.s][1]}">${esc(x.v)}</span><span>${esc(x.t)}</span></div>`).join("")}</div>`}
+function readTags(s){return (s.read||[]).filter(x=>["거래량","수급","이동평균선"].includes(x.k)).map(x=>`<span class="tag ${rc[x.s][1]}">${x.k==="이동평균선"?"":x.k+" "}${esc(x.v)}</span>`).join("")+evTag(s)}
 function detail(code){
   const s=D.stocks.find(x=>x.code===code)||(D.lite||[]).find(x=>x.code===code);if(!s)return;
   const lv=[];if(s.vp)lv.push({y:s.vp.poc,c:"#8a6d00",t:"POC",dash:"2 3"});
   if(s.holding){lv.push({y:s.holding.avg_price,c:"var(--sub)",t:"평단"});if(s.holding.stop)lv.push({y:s.holding.stop,c:"var(--down)",t:"손절"})}
   else if(s.signals[0]){lv.push({y:s.signals[0].stop,c:"var(--down)",t:"손절"});lv.push({y:s.signals[0].target,c:"var(--up)",t:"목표"})}
-  let h=`<div class="row" style="margin-bottom:10px"><span class="muted">${ymd(s.date)} 기준 · ${esc(s.source)}</span><button class="close" id="xx">닫기</button></div><div class="card">${head(s)}${chart(s,{h:300,n:130,levels:lv,box:s.box})}
+  let h=`<div class="row" style="margin-bottom:10px"><span class="muted">${ymd(s.date)} 기준 · ${esc(s.source)}</span><button class="close" id="xx">닫기</button></div><div class="card">${head(s)}${chart(s,{h:300,n:130,levels:lv,box:s.box,ln:true})}${readPanel(s)}
 ${s.sector&&s.sector!=="미분류"?`<div class="reason">업종: <b>${esc(s.sector)}</b>${s.industry?" · "+esc(s.industry):""}</div>`:""}<div class="lv four num" style="grid-template-columns:repeat(4,1fr)"><div><b>ATR(20)</b>${fmt(s.atr,s.market)}</div><div><b>평균 일변동</b>${s.adr}%</div><div><b>POC</b>${s.vp?fmt(s.vp.poc,s.market):"-"}</div><div><b>박스권</b>${s.box?fmt(s.box.bot,s.market)+"~"+fmt(s.box.top,s.market):"-"}</div></div>
 ${consensus(s)}${s.signals.map(g=>sigBlock(s,g)).join("")}${s.holding?holdSummary(s):""}</div>${researchList(s)}${filings(s)}`;
   if(s.flow){h+=`<h2>외국인·기관 (최근 10일, 주)</h2>${s.flow.div?`<div class="note" style="color:var(--warn)"><b>${esc(s.flow.div)}</b></div>`:""}<div class="tw"><table><thead><tr><th>날짜</th><th>기관</th><th>외국인</th></tr></thead><tbody>${s.flow.days.map(f=>`<tr><td>${esc(f[0])}</td><td class="num ${f[1]>0?"up":"down"}">${Math.round(f[1]).toLocaleString()}</td><td class="num ${f[2]>0?"up":"down"}">${Math.round(f[2]).toLocaleString()}</td></tr>`).join("")}</tbody></table></div><div class="note">20일 누적 외인+기관 ${Math.round(s.flow.cum).toLocaleString()}주</div>`}
@@ -522,8 +533,8 @@ function boldPanel(full){
   return h+`<div class="grid">${L.slice(0,9).map(s=>{const g=boldSig(s);return `<div class="card alert click" style="border-left-color:#ea580c" data-c="${esc(s.code)}">${head(s)}<div class="reason"><span class="tag hard">위험 높음</span>${s.val_rank!=null?`거래대금 ${s.val_rank+1}위 · `:""}하루에 평균 <b>${(s.adr||0).toFixed(1)}%</b> 출렁여요</div>${chart(s,{h:150,n:60,levels:[{y:g.stop,c:"var(--down)",t:"손절"},{y:g.target,c:"var(--up)",t:"익절"}]})}${sigBlock(s,g)}</div>`}).join("")}</div>${L.length>9?`<div class="note">그 밖에: ${L.slice(9,40).map(s=>`<a href="#" data-c="${esc(s.code)}">${esc(s.name)}</a>`).join(" · ")}</div>`:""}`;
 }
 function pickRow(s,i){const g=s.signals.filter(x=>x.passed)[0];
-  return `<div class="sl-row" data-c="${esc(s.code)}"><div class="row"><span><b class="rank">${i+1}</b>${starBtn(s)}<b>${esc(s.name)}</b> <span class="muted">${esc(s.sector||"")}</span> <span class="tag okfit">${esc(g.short)}${g.key==="close_ab"?" "+g.grade:""}</span></span><span class="num">${fmt(s.price,s.market)} ${pct(s.chg)}</span></div>
-<div class="act">${s.combo.why_b.map(esc).join(" · ")}</div><div class="act"><b>파는 법</b>${esc(exitText(strat(g.key).exit||{}))}</div></div>`}
+  return `<div class="sl-row" data-c="${esc(s.code)}"><div class="row"><span><b class="rank">${i+1}</b>${starBtn(s)}<b>${esc(s.name)}</b> <span class="muted">${esc(s.sector||"")}</span> <span class="tag okfit">${g.morning?"⚡ 단타":"📈 스윙"} · ${esc(g.short)}${g.key==="close_ab"?" "+g.grade:""}</span></span><span class="num">${fmt(s.price,s.market)} ${pct(s.chg)}</span></div>
+<div class="act">${s.combo.why_b.map(esc).join(" · ")}</div>${readTags(s)?`<div class="act">${readTags(s)}</div>`:""}<div class="act"><b>파는 법</b>${esc(exitText(strat(g.key).exit||{}))}</div></div>`}
 const liveNow=()=>(D.live||[]).includes("국장");
 
 /* ── 탭: 오늘 ── */
@@ -531,7 +542,7 @@ function renderToday(){
   const P=picksNow(),H=D.stocks.filter(s=>s.holding);
   let h=marketStrip();
   h+=`<div class="split"><div><h2>오늘의 추천 <span class="cnt">시험에서 버틴 규칙 ${nUse()}개 · ${P.length}종목${liveNow()?" · 장중이라 바뀔 수 있어요":""}</span></h2>
-${P.length?`<div class="sl-list">${P.slice(0,6).map(pickRow).join("")}</div>`:`<div class="empty">오늘은 조건을 모두 갖춘 종목이 없어요. 쉬는 날도 규칙이에요.</div>`}
+${P.length?["단타","스윙"].map(k=>{const Q=P.filter(s=>(s.signals.find(x=>x.passed).morning?"단타":"스윙")===k);return `<h3 class="kd">${k==="단타"?"⚡ 단타 <small>하룻밤 · 다음 거래일 아침에 팔기</small>":"📈 스윙 <small>며칠~최대 20거래일</small>"}</h3>${Q.length?`<div class="sl-list">${Q.slice(0,6).map(pickRow).join("")}</div>`:`<div class="empty">${k==="단타"?"금요일에 사서 다음 거래일 아침에 파는 규칙이라 금요일에만 나와요.":"오늘은 조건에 맞는 스윙 종목이 없어요."}</div>`}`}).join(""):`<div class="empty">오늘은 조건을 모두 갖춘 종목이 없어요. 쉬는 날도 규칙이에요.</div>`}
 ${boldPanel(false)}
 ${H.length?`<h2>내 보유</h2><div class="sl-list">${H.map(s=>`<div class="card click" data-c="${esc(s.code)}">${head(s)}${holdSummary(s)}</div>`).join("")}</div>`:""}</div>
 <div>${leadPanel(true)}${macroPanel()}</div></div>`;
@@ -548,7 +559,7 @@ function staleNote(){
   const m=(D.generated||"").match(/(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})/);if(!m)return"";
   const t=Date.UTC(+m[1],+m[2]-1,+m[3],+m[4]-9,+m[5]),h=(Date.now()-t)/36e5;
   const ago=h<1?`${Math.round(h*60)}분`:h<48?`${h.toFixed(0)}시간`:`${Math.floor(h/24)}일`;
-  return `<div class="${h>24?"stale":"note"}">${ago} 전에 업데이트한 화면이에요 (${esc(D.generated)}).${h>24?" 위의 ⟳ 업데이트를 눌러 새로 받으세요.":""} 추천은 '그날 종가에 사는' 규칙이라, 장이 끝난 뒤에 보면 복습용이에요. 실제로 살 때는 자동매매 화면의 종가 신호를 쓰세요.</div>`;
+  return `<div class="${h>24?"stale":"note"}">${ago} 전에 업데이트한 화면이에요 (${esc(D.generated)}).${h>24?" 위의 ⟳ 업데이트를 눌러 새로 받으세요.":""} 추천은 '그날 종가에 사는' 규칙이라, 장이 끝난 뒤에 보면 복습용이에요. 실제로 살 때는 UP_trading의 매매 → 오늘의 추천을 쓰세요.</div>`;
 }
 
 /* ── 주도 업종: 오늘·어제·최근 5거래일 ── */
@@ -666,6 +677,7 @@ function renderRank(){
 <div class="mk">${st("흔들어도 버틴 규칙",`${L["통과"].length}개`,`규칙 ${L.rules}개 중`)}${st("이 규칙들을 함께 쓰면",pc1(T.total),`5년 · 한 달 평균 ${sg(T.month_avg,2)}%`)}${st("가장 많이 줄었을 때",`${sg(T.mdd)}%`,`가장 나쁜 달 ${sg(T.month_worst)}%`)}${st("수익이 난 달",`${T.month_pos}%`,`최근 1년은 ${Y.month_pos}%`)}${st("최근 1년",pc1(Y.total),"요즘 성적이에요")}${st("같은 기간 코스피",pc1(L["지수"]["^KS11"]),"그냥 들고 있었다면")}${st("아무거나 샀다면",pc1(R.total),"거래대금 50위 안에서 무작위")}</div>
 <div class="split"><div>${ln["합침"]?`<h2>쓰는 규칙을 함께 썼을 때의 계좌</h2><div class="card">${lineSVG([{n:"함께",v:ln["합침"],c:"var(--up)",w:2.4},{n:"종가 신호만",v:ln["close_ab"]||ln["합침"],c:"var(--accent)",w:1.4}])}</div>`:""}</div>
 <div><h2>믿기 전에 알아 둘 점</h2><div class="card"><ul class="ul"><li><b>우연일 수 있어요.</b> 많은 규칙 중 좋은 것만 골랐기 때문이에요. 과거에도 '그때까지 좋았던 규칙'을 골라 다음 6개월에 쓰는 방식을 이어 보면 ${sg(P.total)}%였어요.</li><li><b>최근 1년은 ${sg(Y.total)}%였어요.</b> 5년 평균이 좋아도 요즘은 맞지 않을 수 있어요.</li><li>5년 결과는 코스피(${sg(L["지수"]["^KS11"])}%)보다 ${T.total>L["지수"]["^KS11"]?"많았지만":"적었고"}, 가장 줄었을 때 ${sg(T.mdd)}%까지 내려갔어요.</li><li>한 달 평균 ${sg(T.month_avg,2)}%는 100만 원이면 약 ${Math.round(T.month_avg*10000).toLocaleString()}원이에요. 수익이 난 달은 ${T.month_pos}%였어요.</li><li>상장폐지된 종목이 자료에 없어서 실제보다 좋게 나왔을 수 있어요.</li><li>분봉 단타는 자료가 없어 시험하지 못했어요.</li></ul></div></div></div>
+${(()=>{const O=(D.quality||{}).old,f=O&&O.friday,c=O&&O.close_ab;return f&&c?`<h2>처음 보는 옛날 자료에서도 통했을까? <span class="cnt">${ymd(D.quality.old_from)}~${ymd(D.quality.old_to)} · 규칙을 고를 때 쓰지 않은 기간</span></h2><div class="mk">${st("⚡ 단타 (금요일 주도주)",pc1(f.total),`${f.n}번 · 이긴 비율 ${f.win}% · 가장 줄었을 때 ${sg(f.mdd)}%`)}${st("📈 스윙 (종가 신호)",pc1(c.total),`${c.n}번 · 이긴 비율 ${c.win}% · 가장 줄었을 때 ${sg(c.mdd)}%`)}</div><div class="note">규칙을 고를 때 보지 않은 기간에서도 둘 다 수익이었어요. 단타는 더 안정적이었고, 스윙은 중간에 크게 줄어든 적이 있어요. 상장폐지된 종목이 빠져 있고 업종은 지금 분류라 실제보다 좋게 나왔을 수 있어요.</div>`:""})()}
 <h2>전체 순위 <span class="cnt">위 6개만 남기고 모두 지웠어요</span></h2><div class="tw"><table><thead><tr><th>순위</th><th style="text-align:left">규칙</th><th>거래</th><th>이긴 비율</th><th>한 번 평균</th><th>5년</th><th>앞 기간</th><th>뒤 기간</th><th>최근 1년</th><th>가장 줄었을 때</th><th>흔들어도 버팀</th></tr></thead><tbody>${L.table.slice(0,rankAll?200:15).map((x,i)=>`<tr class="${keep.has(x.key)?"keep":"dim"}"><td>${num[i]}</td><td style="text-align:left"><b>${esc(x.name)}</b> ${keep.has(x.key)?((L["통과"]||[]).includes(x.key)?'<span class="tag okfit">사용</span>':'<span class="tag hard">참고만</span>'):x.key==="close_a"?'<span class="tag">2위에 포함</span>':""}</td><td class="num">${x.all.n}</td><td class="num">${x.all.win}%</td><td class="num">${sg(x.all.avg,2)}%</td><td class="num">${pc1(x.all.total)}</td><td class="num">${pc1(x.a.total)}</td><td class="num">${pc1(x.b.total)}</td><td class="num">${pc1(x.y.total)}</td><td class="num">${sg(x.all.mdd)}%</td><td class="num">${(L["흔들기"]||{})[x.key]?L["흔들기"][x.key]["0보다 큼"]+"/12":"-"}</td></tr>`).join("")}</tbody></table></div>
 <button type="button" class="ubtn" id="rkm" style="margin-top:10px">${rankAll?"15개만 보기":`${L.table.length}개 모두 보기`}</button>`;
   $("#rank").innerHTML=h;$("#rkm").onclick=()=>{rankAll=!rankAll;renderRank()};
@@ -679,8 +691,27 @@ function renderStudy(){
   let h=`<div class="note">${esc(I.about)} 마지막 정리 ${esc(I.checked)}</div>
 <h2>영상 속 방법을 시험해 봤더니</h2><div class="grid">${I.ideas.map(x=>`<div class="card"><div class="row"><b>${esc(x.t)}</b><span class="tag ${c[x.r]||""}">${esc(x.r)}</span></div><div class="reason">${esc(x.who)}</div><div style="margin-top:6px">${esc(x.say)}</div>${x.keys.length?`<div class="picks">${x.keys.map(k=>{const b=lab(k);return b?`<span class="pick" style="cursor:default">${esc(b.name)} ${pc1(b.all.total)}</span>`:""}).join("")}</div>`:""}</div>`).join("")}</div>
 <h2>여러 고수가 똑같이 말한 습관</h2><div class="grid">${I.habits.map(x=>`<div class="card"><b>${esc(x[0])}</b><div class="reason" style="font-size:13px">${esc(x[1])}</div></div>`).join("")}</div>
-<div class="split">${groups.map(g=>`<div><h2>${esc(g)} 영상 <span class="cnt">최근 한 달</span></h2><div class="tw"><table class="wrap"><tbody>${I.videos.filter(x=>x.g===g).map(x=>`<tr><td class="tx"><a href="${esc(x.u)}" target="_blank" rel="noopener noreferrer"><b>${esc(x.t)}</b></a><br><span class="muted">${esc(x.ch)}${x.sub?` · 구독 ${esc(x.sub)}`:""}</span></td><td>${esc(x.d)}</td><td class="num">${esc(x.v)}</td></tr>`).join("")}</tbody></table></div></div>`).join("")}</div>`;
+<div class="split">${groups.map(g=>`<div><h2>${esc(g)} 영상 <span class="cnt">${["매매법","경제"].some(k=>g.startsWith(k))?"최근 한 달":"조회수 높은 영상 위주"}</span></h2><div class="tw"><table class="wrap"><tbody>${I.videos.filter(x=>x.g===g).map(x=>`<tr><td class="tx"><a href="${esc(x.u)}" target="_blank" rel="noopener noreferrer"><b>${esc(x.t)}</b></a><br><span class="muted">${esc(x.ch)}${x.sub?` · 구독 ${esc(x.sub)}`:""}</span></td><td>${esc(x.d)}</td><td class="num">${esc(x.v)}</td></tr>`).join("")}</tbody></table></div></div>`).join("")}</div>`;
   $("#study").innerHTML=h;
+}
+
+/* ── 탭: 차트 기초 ── */
+const U="var(--up)",DN="var(--down)";
+const bar=(x,o,c,h,l,w=16)=>{const col=c<o?U:DN;return `<line x1="${x}" x2="${x}" y1="${h}" y2="${l}" stroke="${col}" stroke-width="2"/><rect x="${x-w/2}" y="${Math.min(o,c)}" width="${w}" height="${Math.max(2,Math.abs(o-c))}" fill="${col}"/>`},tx=(x,y,t,a="middle")=>`<text x="${x}" y="${y}" text-anchor="${a}">${t}</text>`,svg=(b,h=150)=>`<svg viewBox="0 0 360 ${h}" role="img">${b}</svg>`;
+const ln2=(p,c,d="",w=2)=>`<polyline points="${p}" fill="none" stroke="${c}" stroke-width="${w}" ${d?`stroke-dasharray="${d}"`:""}/>`;
+const PIC={
+ candle:()=>svg(bar(60,110,45,20,130,26)+tx(98,24,"고가","start")+tx(98,49,"종가(끝)","start")+tx(98,113,"시가(시작)","start")+tx(98,133,"저가","start")+[[80,20],[78,45],[78,110],[80,130]].map(([x,y])=>`<line x1="${x-(y===20||y===130?16:3)}" x2="95" y1="${y}" y2="${y}" stroke="var(--line)"/>`).join("")+bar(190,100,40,35,105)+tx(190,140,"장대양봉")+bar(240,85,72,20,90)+tx(238,140,"윗꼬리")+bar(288,60,50,45,118)+tx(288,140,"아래꼬리")+bar(332,71,70,30,112)+tx(332,140,"도지")),
+ vol:()=>svg([[20,95,88,20],[45,90,92,16],[70,92,86,22],[95,86,80,18],[120,82,40,78],[145,42,50,34],[170,50,56,22],[195,55,58,14],[220,57,40,46],[245,42,30,52],[270,32,58,88],[295,58,70,60],[320,72,78,30]].map(([x,o,c,v])=>bar(x,o,c,Math.min(o,c)-6,Math.max(o,c)+6,14)+`<rect x="${x-7}" y="${150-v*.55}" width="14" height="${v*.55}" fill="${c<o?U:DN}" opacity=".45"/>`).join("")+tx(120,22,"① 터지며 오름")+tx(182,78,"② 마르며 쉼")+tx(285,18,"③ 터지며 내림"),155),
+ ma:()=>svg(ln2("10,120 50,112 90,92 130,70 170,58 210,42 250,36 290,22 345,14","currentColor","",1.4)+ln2("10,122 60,112 110,86 160,64 210,48 260,38 310,26 345,20","#c026d3")+ln2("10,126 70,120 130,98 190,72 250,54 310,40 345,33","#e0a100")+ln2("10,130 90,128 170,112 250,86 345,62","#2aa876")+tx(352,24,"5","end")+tx(352,44,"20","end")+tx(352,74,"60","end")+tx(120,145,"위에서부터 5·20·60 차례 = 정배열")),
+ trend:()=>svg(ln2("10,120 40,84 62,104 100,58 124,84 160,38 186,64 222,24 246,46","currentColor","",1.6)+`<line x1="40" y1="116" x2="262" y2="34" stroke="#e8590c" stroke-width="2.4"/>`+[[62,106],[124,86],[186,64]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="5" fill="none" stroke="#e8590c" stroke-width="2"/>`).join("")+tx(120,132,"오름 추세선: 저점끼리 잇기")+ln2("272,22 288,62 300,44 318,92 330,72 350,122","currentColor","",1.6)+`<line x1="270" y1="14" x2="352" y2="104" stroke="#364fc7" stroke-width="2.4"/>`+tx(312,145,"내림: 고점끼리")),
+ level:()=>svg(ln2("10,110 40,50 70,96 105,48 140,98 176,50 205,74 232,26 262,48 290,20 345,12","currentColor","",1.6)+`<line x1="10" x2="350" y1="48" y2="48" stroke="#d9480f" stroke-width="2" stroke-dasharray="7 5"/><line x1="10" x2="200" y1="98" y2="98" stroke="#1971c2" stroke-width="2" stroke-dasharray="7 5"/>`+tx(14,42,"저항","start")+tx(14,114,"지지","start")+tx(262,66,"뚫은 뒤엔 저항이 지지로")),
+ flow:()=>svg([["외국인",[18,30,-8,26,34]],["기관",[10,22,16,-6,28]],["개인",[-24,-46,-6,-18,-52]]].map(([n,L],g)=>tx(28,38+g*44,n)+L.map((v,i)=>`<rect x="${70+i*30}" y="${34+g*44-(v>0?v*.55:0)}" width="20" height="${Math.abs(v)*.55}" fill="${v>0?U:DN}"/>`).join("")+`<line x1="62" x2="226" y1="${34+g*44}" y2="${34+g*44}" stroke="var(--line)"/>`).join("")+tx(290,56,"둘 다 5일 합계가")+tx(290,72,"순매수 = 좋음")+tx(290,100,"둘 다 순매도 = 불량"))};
+function renderBasic(){
+  const B=(D.insights||{}).basics||[],Q=D.quality,vv=x=>x.ok&&x.keep?'<span class="tag okfit">도움됨</span>':x.ok?'<span class="tag hard">옛날 자료에서 탈락</span>':'<span class="tag">기준 못 채움</span>',nm={friday:"⚡ 단타 (금요일 주도주)",close_ab:"📈 스윙 (종가 신호)"};
+  let h=`<div class="note">차트를 처음 보는 분을 위한 기초예요. 종목을 누르면 여기 나온 기준으로 <b>'차트 읽기'</b>가 자동으로 나오고, 차트에 추세선과 지지·저항선도 자동으로 그어져요.</div>
+<div class="ba">${B.map(b=>`<div class="card"><b style="font-size:16px">${esc(b.t)}</b>${b.pic&&PIC[b.pic]?PIC[b.pic]():""}<ul>${b.say.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>${b.use?`<div class="reason" style="margin-top:8px"><b>이 사이트에서는</b> ${esc(b.use)}</div>`:""}</div>`).join("")}</div>`;
+  if(Q)h+=`<h2>이 기준들을 규칙에 더하면 나아질까? <span class="cnt">5년 시험 · ${ymd(Q.from)}~${ymd(Q.to)}</span></h2><div class="note">${esc((D.insights||{}).quality_say||"")}</div><div class="split">${["friday","close_ab"].map(k=>{const R=Q.rows[k]||[],b=R.find(x=>x.n==="그대로")||{};return `<div><h3 class="kd">${nm[k]} <small>그대로 쓰면 한 번 평균 ${sg(b.avg,2)}%${Q.old&&Q.old[k]?`, 옛날 자료 ${sg(Q.old[k].avg,2)}%`:""}</small></h3><div class="tw"><table><thead><tr><th style="text-align:left">더한 기준</th><th>남는 신호</th><th>한 번 평균</th><th>앞 기간</th><th>뒤 기간</th><th>옛날 자료</th><th>판정</th></tr></thead><tbody>${R.filter(x=>x.n!=="그대로").sort((x,y)=>y.ok-x.ok||y.avg-x.avg).map(x=>`<tr><td style="text-align:left"><span class="muted">${esc(x.g)}</span> ${esc(x.n)}</td><td class="num">${x.left}%</td><td class="num">${sg(x.avg,2)}%</td><td class="num">${sg(x.ab[0],2)}%</td><td class="num">${sg(x.ab[1],2)}%</td><td class="num">${x.old==null?"-":sg(x.old,2)+"%"}</td><td>${vv(x)}</td></tr>`).join("")}</tbody></table></div></div>`}).join("")}</div>`;
+  $("#basic").innerHTML=h;
 }
 
 /* ── 렌더 ── */
@@ -692,7 +723,7 @@ function showTab(t){const row=document.querySelector(`#subnav button[data-t="${t
   document.querySelectorAll("section").forEach(x=>x.classList.toggle("on",x.id===t))}
 function render(){
   $("#gen").textContent=`${D.generated} 갱신`;
-  renderToday();renderNews();loadNews();renderBuy();renderMoney();renderPre();renderSell();renderHist();renderFav();renderSec();renderStyle();renderDisc();renderAll();render27();renderRank();renderRules();renderStudy();
+  renderToday();renderNews();loadNews();renderBuy();renderMoney();renderPre();renderSell();renderHist();renderFav();renderSec();renderStyle();renderDisc();renderAll();render27();renderRank();renderRules();renderStudy();renderBasic();
   showTab(fav.list().length?"fav":"today");
   $("#foot").innerHTML=`${D.errors.length?`<details><summary>데이터 오류 ${D.errors.length}건</summary><ul>${D.errors.map(e=>`<li>${esc(e)}</li>`).join("")}</ul></details>`:""}
 <p>이 페이지는 정해 둔 규칙이 충족됐는지만 보여줍니다. 매수·매도 결정과 결과는 본인 책임이에요. 과거 성과는 미래 수익을 보장하지 않습니다.</p>

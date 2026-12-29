@@ -26,6 +26,8 @@ import news  # noqa: E402
 from analyze import analyze, settle, strategy_catalog  # noqa: E402
 from ind import prepare, regime  # noqa: E402
 import rotation  # noqa: E402
+import events  # noqa: E402
+import reading  # noqa: E402
 from strategies import BY_KEY, market_ctx  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -548,6 +550,45 @@ def load_lab():
     return keep
 
 
+def load_quality():
+    """거래량·수급·차트 기준을 쓰는 규칙에 더해 본 시험 결과 (화면용으로 줄임)"""
+    d = load_json("lab/quality_result.json")
+    if not d:
+        return None
+    rows = {k: [{"g": x["기준"].split("|")[0], "n": x["기준"].split("|")[-1], "left": x["남음"], "avg": x["전체"]["avg"], "ab": x["한 건 앞·뒤"], "total": x["전체"]["total"], "luck": x.get("아무거나보다"), "ok": x["통과"]}
+                for x in d["table"] if x["규칙"] == k] for k in ("friday", "close_ab")}
+    c, old = load_json("lab/confirm_result.json"), {}
+    if c:                                                        # 시험에 쓰지 않은 옛날 자료에서도 나아졌는지
+        t = {(x["규칙"], x["기준"].split("|")[-1]): x["전체"] for x in c["table"]}
+        for k, R in rows.items():
+            b = t.get((k, "그대로"))
+            old[k] = {n: b[n] for n in ("n", "win", "avg", "total", "mdd")} if b else None
+            for x in R:
+                o = t.get((k, x["n"]))
+                if o and b and x["n"] != "그대로":
+                    x["old"], x["keep"] = o["avg"], o["avg"] > b["avg"] and o["total"] >= b["total"]
+    return {"old": old, "old_from": c and c["from"], "old_to": c and c["to"], "at": d["at"], "from": d["from"], "to": d["to"], "tried": d["시험한 조합"], "rows": rows, "fake": d["가짜 기준 통과"],
+            "day": [{"r": x["규칙"], "g": x["기준"], "avg": x["전체"]["avg"], "win": x["전체"]["win"], "total": x["전체"]["total"], "ok": x["통과"]} for x in d["table"] if x["규칙"] not in rows and x["기준"] == "그대로"]}
+
+
+def mark_events(stocks, day, demo):
+    """추천·공격형·보유 종목의 배당락·권리락 날짜 (공시에서 찾음)"""
+    L = [s for s in stocks if s["market"] == "KR" and (s.get("signals") or s.get("holding"))][:80]
+    if demo:
+        for s in L[:2]:
+            s["ev"], s["evbig"] = "다음 거래일 배당락", True
+        return
+    try:
+        got = events.tag([s["code"] for s in L], datetime.strptime(str(day).replace("-", ""), "%Y%m%d").date())
+    except Exception as e:  # noqa: BLE001
+        print(f"[배당락] 실패: {type(e).__name__}")
+        return
+    for s in L:
+        if s["code"] in got:
+            s["ev"], s["evbig"] = got[s["code"]]
+    print(f"[배당락·권리락] {len(L)}종목 확인, 표시 {len(got)}개")
+
+
 T0 = time.time()
 
 
@@ -773,6 +814,14 @@ def main():
                 if res.get("filings") and res["filings"].get("warn"):
                     for g in res["signals"] + res["maybe"]:
                         g["reasons"].append("⚠ " + res["filings"]["warn"])
+            if mkt == "KR":                                      # 차트 읽기: 쉬운 말 + 차트에 그을 선
+                try:
+                    days = flow or [(d[0], d[2], d[1]) for d in (fund or {}).get("deal") or []]
+                    res["read"], ln = reading.read(B, days)
+                    if res.get("chart"):
+                        res["chart"]["ln"] = ln
+                except Exception as e:  # noqa: BLE001
+                    print(f"차트 읽기 실패 {it.get('name')}: {type(e).__name__}")
             res["backtest"] = {}
             if light and not res["signals"] and not res["maybe"] and not res.get("pre") and not strong:
                 res["chart"] = None  # 용량 절약: 신호 없는 지수 종목은 차트 생략
@@ -799,6 +848,7 @@ def main():
     ctx = market_ctx(today, sec_of)
     for x in stocks:
         settle(x, ctx)
+    mark_events(stocks, ctx["day"], demo)
     print("[규칙] 오늘 신호: " + ", ".join(f"{BY_KEY[k].short} {sum(any(g['key'] == k for g in x['signals']) for x in stocks)}개" for k in BY_KEY))
     rot = rotation.table(pieces, sec_of)
     led = rotation.leaders(pieces, sec_of, {x['code']: x['name'] for x in stocks})
@@ -881,7 +931,7 @@ def main():
         "sectors": sectors, "pre": pre_list,
         "discover": {**{c: {"label": universe.CATS[c], "items": v} for c, v in disc.items()},
                      **{"idx_" + g: {"label": g + (" (시총 상위 근사)" if g in ("코스피200", "코스닥150") else ""), "items": v}
-                        for g, v in idx_groups.items()}}, "bt_summary": {}, "track": track, "live_stat": live_stat, "lab": lab, "rotation": rot, "leaders": led, "hot": ctx["hot"], "day": ctx["day"],
+                        for g, v in idx_groups.items()}}, "bt_summary": {}, "track": track, "live_stat": live_stat, "lab": lab, "quality": load_quality(), "rotation": rot, "leaders": led, "hot": ctx["hot"], "day": ctx["day"],
         "tally": rotation.tally(news_now), "outlook": load_json("content/outlook.json"), "insights": load_json("content/insights.json"), "macro": mac, "acct_assumed": acct_assumed, "max_position_amt": pf.get("max_position_amt"), "catalog": strategy_catalog(), "errors": errors,
     }
     raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
