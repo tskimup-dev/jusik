@@ -25,30 +25,21 @@ def walk(o, hits, path=""):
             walk(v, hits, f"{path}[{i}]")
 
 
-for name, u in {"종합": "https://m.stock.naver.com/api/stock/005930/integration", "기본": "https://m.stock.naver.com/api/stock/005930/basic", "연간": "https://m.stock.naver.com/api/stock/005930/finance/annual",
-                "공시": "https://m.stock.naver.com/api/stock/005930/disclosure?page=1&pageSize=50", "공시2": "https://m.stock.naver.com/api/news/disclosure/005930?pageSize=50&page=1", "배당": "https://m.stock.naver.com/api/stock/005930/dividend",
-                "배당표": "https://finance.naver.com/sise/dividend_list.naver", "공시PC": "https://finance.naver.com/item/news_notice.naver?code=005930&page=1",
-                "KIND": "https://kind.krx.co.kr/disclosure/todaydisclosure.do?method=searchTodayDisclosureMain", "배당락일정": "https://finance.naver.com/sise/sise_dividend.naver"}.items():
-    t0 = time.time()
-    try:
-        r = data._get(u)
-        x = {"초": round(time.time() - t0, 2), "길이": len(r.text)}
-        try:
-            js = r.json()
-            hits = []
-            walk(js, hits)
-            x["배당 관련"] = hits[:6]
-            x["모양"] = [type(js).__name__, len(js), list(js)[:14] if isinstance(js, dict) else (list(js[0]) if js and isinstance(js[0], dict) else None)]
-            if name.startswith("공시"):
-                L = js if isinstance(js, list) else next((v for v in js.values() if isinstance(v, list)), [])
-                x["제목"] = [[str(z.get("title"))[:60], z.get("datetime") or z.get("date")] for z in L[:8] if isinstance(z, dict)]
-        except ValueError:
-            r.encoding = "euc-kr" if "euc-kr" in r.text[:600].lower() else r.encoding
-            txt = re.sub(r"\s+", " ", re.sub("<[^>]+>", " ", r.text))
-            i = txt.find("배당")
-            x["글"] = txt[max(0, i - 40):i + 500] if i >= 0 else txt[:200]
-        out[name] = x
-    except Exception as e:  # noqa: BLE001
-        out[name] = str(type(e).__name__) + " " + str(e)[:90]
+KEY = ("배당", "권리락", "무상증자", "유상증자", "주식분할", "액면", "감자", "주식병합", "매매거래정지")
+for code in ("005930", "105560", "035720", "086520", "247540"):
+    L = data._get(f"https://m.stock.naver.com/api/stock/{code}/disclosure?page=1&pageSize=60").json()
+    pick = [z for z in L if any(k in z["title"] for k in KEY)]
+    out[code[-2:]] = {"개수": len(L), "기간": [L[-1]["datetime"][:10], L[0]["datetime"][:10]] if L else None, "제목": [[re.sub(r"^.*?\(주\)\s*|^\S+\s", "", z["title"])[:50], z["datetime"][:10]] for z in pick[:10]]}
+    for z in [x for x in pick if "배당" in x["title"]][:2]:
+        for u in (f"https://m.stock.naver.com/api/stock/{code}/disclosure/{z['disclosureId']}", f"https://m.stock.naver.com/domestic/stock/{code}/notice/{z['disclosureId']}"):
+            try:
+                r = data._get(u)
+                t = re.sub(r"\\[nrt]|\s+", " ", re.sub("<[^>]+>|\\\\u003[ce]", " ", r.text))
+                m = [t[max(0, q.start() - 5):q.start() + 60] for q in re.finditer("배당기준일|배당락|기준일", t)]
+                out[code[-2:]]["상세 " + u.split("/")[3] + " " + str(z["disclosureId"])[-3:]] = {"길이": len(r.text), "찾음": m[:4], "글": "" if m else t[:200]}
+                if m:
+                    break
+            except Exception as e:  # noqa: BLE001
+                out[code[-2:]]["상세 " + u.split("/")[3]] = str(e)[:80]
 (root / "lab/top_result.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
 print(json.dumps(out, ensure_ascii=False, indent=1)[:3000])
