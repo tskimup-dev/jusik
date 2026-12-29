@@ -38,6 +38,26 @@ def back(d, n):
     return d
 
 
+def supply(code, day):
+    """외국인·기관 최근 5거래일 수급 (오늘은 빼고, 저녁에 확정된 값만). (한마디, 외국인 주, 기관 주) 또는 None. 참고 표시만"""
+    key = ('s' + code, day.isoformat())
+    with _L:
+        if key in _C:
+            return _C[key][1]
+    n = lambda v: float(str(v or 0).replace(',', '').replace('+', '') or 0)  # noqa: E731
+    try:
+        rows = [x for x in _get(f'https://m.stock.naver.com/api/stock/{code}/trend?pageSize=10').json() if str(x['bizdate']) < day.strftime('%Y%m%d')][:5]
+        if len(rows) < 5:
+            return None
+        f, o = sum(n(x.get('foreignerPureBuyQuant')) for x in rows), sum(n(x.get('organPureBuyQuant')) for x in rows)
+    except Exception:
+        return None
+    got = ('좋음' if f > 0 and o > 0 else '불량' if f <= 0 and o <= 0 else '보통', round(f), round(o))
+    with _L:
+        _C[key] = (time.time(), got)
+    return got
+
+
 def ahead(d):
     """다음 거래일"""
     d += timedelta(days=1)
