@@ -344,13 +344,44 @@ def main():
         ds += D[cut:end + 1]
         oosr += rt
         cut = end + 1
+    # '앞·뒤 모두 수익이던 규칙만' 고르는 방식의 실력: 같은 6개월 이어 붙이기
+    oos2, oosr2, ds2, lvl, cut, folds2 = [], [], [], 1.0, START + 500, []
+    while cut + 40 < T:
+        end = min(cut + 125, T - 1)
+        cand = []
+        for key, trs in trades.items():
+            if key == "close_a":
+                continue
+            sc = rate([t for t in trs if t[4] < D[cut]], START, cut - 1)[0]
+            if sc is not None and sc > 0:
+                cand.append((sc, key))
+        ks = [k for _, k in sorted(cand, reverse=True)[:TOP]]
+        s, eq, rt = ev([t for k in ks for t in trades[k] if D[cut] <= t[3]], cut, end)
+        folds2.append({"from": D[cut], "to": D[end], "pick": ks, "ret": s.get("total", 0), "n": s["n"]})
+        oos2 += list(eq * lvl)
+        lvl = oos2[-1]
+        ds2 += D[cut:end + 1]
+        oosr2 += rt
+        cut = end + 1
+    say("통과 규칙만", folds2)
     near = lambda q, d: q[max(x for x in q if x <= d)]  # noqa: E731
+    by = {x["key"]: x for x in table}
+    good = [k for k in pick if (by[k]["앞"].get("total") or -1) > 0 and (by[k]["뒤"].get("total") or -1) > 0]
+    gm = [t for k in good for t in trades[k]]
+
+    def line(trs):                                          # 달마다 계좌 값 (시작 = 100)
+        eq = ev(trs, START, T - 1)[1]
+        return [[D[START + i][:6], round(float(eq[i]) * 100, 1)] for i in range(len(eq)) if i + 1 == len(eq) or D[START + i][:6] != D[START + i + 1][:6]]
+    lines = {"합침": line(gm), **{k: line(trades[k]) for k in good}}
+    days_held = {k: round(float(np.mean([days["i"][t[4]] - days["i"][t[3]] for t in trades[k]])), 1) for k in pick}
     merged = [t for k in pick for t in trades[k]]
     res = {"at": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()), "stocks": N, "from": D[START], "to": D[-1], "split": D[mid], "cost": COST, "slots": L.SLOTS, "errors": errs,
            "rules": len(table), "양수": sum((x["all"].get("total") or -1) > 0 for x in table), "앞뒤 모두 양수": sum((x["앞"].get("total") or -1) > 0 and (x["뒤"].get("total") or -1) > 0 for x in table),
            "pick": pick, "pick합침": ev(merged, START, T - 1)[0], "pick합침 최근1년": ev(merged, T - 250, T - 1)[0], "아무거나": ev(rnd, START, T - 1)[0],
            "지수": {k: round((near(q, D[-1]) / near(q, D[START]) - 1) * 100, 1) for k, q in idx.items()},
-           "고르기 실력": {**L.score(np.array(oos), ds, oosr), "from": ds[0]}, "folds": folds, "table": table}
+           "고르기 실력": {**L.score(np.array(oos), ds, oosr), "from": ds[0]}, "folds": folds,
+           "통과": good, "통과합침": ev(gm, START, T - 1)[0], "통과합침 최근1년": ev(gm, T - 250, T - 1)[0], "통과합침 앞": ev(gm, START, mid)[0], "통과합침 뒤": ev(gm, mid + 1, T - 1)[0],
+           "통과만 고르기 실력": {**L.score(np.array(oos2), ds2, oosr2), "from": ds2[0]}, "folds2": folds2, "선": lines, "보유일": days_held, "table": table}
     OUT.write_text(json.dumps(res, ensure_ascii=False, indent=1, default=float), encoding="utf-8")
     say("끝", res["pick합침"], res["고르기 실력"], res["아무거나"])
 
