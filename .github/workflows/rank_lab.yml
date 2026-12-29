@@ -35,6 +35,6 @@ jobs:
         run: |
           git config user.name "rank-lab"
           git config user.email "rank-lab@users.noreply.github.com"
-          git add lab/rank_result.json
+          git add lab/rank_result.json lab/sector_map.json
           git commit -m "모든 규칙 순위 결과 [skip ci]" || exit 0
           git pull --rebase -q && git push

@@ -4,6 +4,8 @@
 - 순위 기준(돌리기 전에 정함): 앞 절반과 뒤 절반의 '달별 수익의 안정성(샤프)' 중 나쁜 쪽. 앞·뒤 각각 15건 미만이면 순위에서 뺌
 - 시장 단계(방어)는 매수에 쓰지 않음. 참고로 방어를 뺀 결과도 함께 적음
 - '고르는 일' 자체의 실력: 6개월마다 그때까지의 자료만으로 상위 6개를 골라 다음 6개월에 쓴 결과를 따로 이어 붙임
+- 흔들어 보기(기준을 돌리기 전에 정함): 상위 10개를 ① 종목 10%의 업종을 지운 자료 6번 ② 신호 20%를 놓친 경우 4번 ③ 비용 0.3%·0.7% 로 다시 매김.
+  원래 점수가 0보다 크고 12번 중 9번 이상 0보다 큰 규칙만 '사용'. 나머지는 순위에 들어도 '참고'
 - 한계: 일봉이라 분봉 매매법은 시험하지 못함, 상장폐지 종목 없음, 업종 분류는 현재 기준(큰 업종도 전 종목), 같은 날 익절·손절이 모두 닿으면 손절로 처리
 """
 import json
@@ -251,11 +253,13 @@ def main():
     chg0 = np.nan_to_num(c / lag(c) - 1)
     hi250 = roll(np.nan_to_num(h, nan=0), 250, np.max)
     act, newhi = (rank < 100) & (chg0 >= .05), c > hi250
-    SA, SN = np.zeros((max(1, len(names)), T)), np.zeros((max(1, len(names)), T))
-    for s in range(len(names)):
-        SA[s], SN[s] = act[sid == s].sum(0), newhi[sid == s].sum(0)
-    has = sid[:, None] >= 0
-    F, chg = new_rules(o, h, l, c, v, val, rank, np.where(has, SA[sid], 0), np.where(has, SN[sid], 0), D)
+    def rules_with(sid):
+        A, B = np.zeros((max(1, len(names)), T)), np.zeros((max(1, len(names)), T))
+        for s in range(len(names)):
+            A[s], B[s] = act[sid == s].sum(0), newhi[sid == s].sum(0)
+        has = sid[:, None] >= 0
+        return (*new_rules(o, h, l, c, v, val, rank, np.where(has, A[sid], 0), np.where(has, B[sid], 0), D), A)
+    F, chg, SA = rules_with(sid)
     v20 = np.nan_to_num(ma(val, 20))
     jump = (l < lag(c) * 0.69) | (h > lag(c) * 1.31)      # 액면분할·감자 등으로 값이 튄 날 뒤 120일은 제외
     taint = np.zeros((N, T), bool)
@@ -284,7 +288,8 @@ def main():
                  "보통 종목": {k: round(float(np.nanmean(v)) * 100, 2) for k, v in mkt.items()}}
     say("주도 업종", lead_stat)
     trades, info = {}, {}
-    for key, (name, src, sig, e, exi) in F.items():
+
+    def collect(sig, e, exi):
         k, i = np.where(sig & ~taint & (v20 >= L.MINVAL) & (chg < .29) & np.isfinite(c))
         q = i >= START
         k, i = k[q], i[q]
@@ -293,8 +298,10 @@ def main():
         px = (c if e is None else e)[k, i].astype(float)
         r, x, op = walk(k, i, px, exi, o, h, l, c)
         bad = (np.cumsum(jump, 1)[k, x] - cj[k, i]) > 0     # 들고 있는 동안 값이 튄 것은 뺌
-        trades[key] = [(0, 0, int(a), D[b], D[z], float(p), float(rr * 100 - COST), float(val[a, b]), bool(w))
+        return [(0, 0, int(a), D[b], D[z], float(p), float(rr * 100 - COST), float(val[a, b]), bool(w))
                        for a, b, z, p, rr, w, y in zip(k, i, x, px, r, op, bad) if not y]
+    for key, (name, src, sig, e, exi) in F.items():
+        trades[key] = collect(sig, e, exi)
         info[key] = {"name": name, "src": src, "exit": {a: (b if isinstance(b, (int, float, bool)) else "이평·월봉") for a, b in exi.items()}, "new": True}
         say(key, name, "신호", len(trades[key]))
     L.GATES.update({"없음": None})
@@ -345,6 +352,25 @@ def main():
         if len(pick) == TOP:
             break
     say("상위", pick)
+    # 흔들어 보기
+    top10, shake = [x["key"] for x in table[:10] if x["score"] is not None], {}
+    g = np.random.default_rng(29)
+    for n in range(6):
+        F2 = rules_with(np.where(g.random(N) < .1, -1, sid))[0]
+        for k in top10:
+            trs = collect(*F2[k][2:]) if k in F2 else trades[k]
+            shake.setdefault(k, []).append(rate(trs, START, T - 1))
+        del F2
+        say("흔들기", n + 1)
+    for n in range(4):
+        for k in top10:
+            shake[k].append(rate([t for t in trades[k] if g.random() >= .2], START, T - 1))
+    for dc in (.2, -.2):
+        for k in top10:
+            shake[k].append(rate([(*t[:6], t[6] + dc, *t[7:]) for t in trades[k]], START, T - 1))
+    shaken = {k: {"점수": [None if a is None else round(float(a), 2) for a, _, _ in v], "0보다 큼": sum((a or -1) > 0 for a, _, _ in v), "번": len(v),
+                  "두 기간 수익": sum((b.get("total") or -1) > 0 and (d.get("total") or -1) > 0 for _, b, d in v)} for k, v in shake.items()}
+    say(shaken)
     folds, oos, oosr, ds, lvl, cut = [], [], [], [], 1.0, START + 500
     while cut + 40 < T:
         end = min(cut + 125, T - 1)
@@ -387,7 +413,7 @@ def main():
     say("통과 규칙만", folds2)
     near = lambda q, d: q[max(x for x in q if x <= d)]  # noqa: E731
     by = {x["key"]: x for x in table}
-    good = [k for k in pick if (by[k]["앞"].get("total") or -1) > 0 and (by[k]["뒤"].get("total") or -1) > 0]
+    good = [k for k in pick if by[k]["score"] > 0 and shaken.get(k, {}).get("0보다 큼", 0) >= 9]
     gm = [t for k in good for t in trades[k]]
 
     def line(trs):                                          # 달마다 계좌 값 (시작 = 100)
@@ -402,7 +428,8 @@ def main():
            "지수": {k: round((near(q, D[-1]) / near(q, D[START]) - 1) * 100, 1) for k, q in idx.items()},
            "고르기 실력": {**L.score(np.array(oos), ds, oosr), "from": ds[0]}, "folds": folds,
            "통과": good, "통과합침": ev(gm, START, T - 1)[0], "통과합침 최근1년": ev(gm, T - 250, T - 1)[0], "통과합침 앞": ev(gm, START, mid)[0], "통과합침 뒤": ev(gm, mid + 1, T - 1)[0],
-           "통과만 고르기 실력": {**L.score(np.array(oos2), ds2, oosr2), "from": ds2[0]}, "folds2": folds2, "선": lines, "보유일": days_held, "주도 업종": lead_stat, "table": table}
+           "통과만 고르기 실력": {**L.score(np.array(oos2), ds2, oosr2), "from": ds2[0]}, "folds2": folds2, "선": lines, "보유일": days_held, "주도 업종": lead_stat, "흔들기": shaken, "table": table}
+    (OUT.parent / "sector_map.json").write_text(json.dumps({"at": res["at"], "map": {x: sec[x][0] for x in codes if x in sec}}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     OUT.write_text(json.dumps(res, ensure_ascii=False, indent=1, default=float), encoding="utf-8")
     say("끝", res["pick합침"], res["고르기 실력"], res["아무거나"])
 
