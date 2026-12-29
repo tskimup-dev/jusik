@@ -573,7 +573,7 @@ ${(D.tally||[]).length?`<h2>오늘 뉴스·정부 발표에 많이 나온 분야
 
 function renderPre(){
   const L=D.pre||[];
-  let h=`<div class="note"><b>내일 볼 종목</b> = 2위 규칙(종가 신호)의 자리까지는 왔고, 오늘 오르는 힘만 모자랐던 종목이에요. 1년 최고가의 93% 이상까지 왔고 최근 20일은 쉬는 중이에요. 미리 사지 말고, 내일 2% 넘게 오르면서 거래대금이 1.5배로 늘고 같은 업종이 함께 오르는지만 보세요. 오늘 업종이 함께 오른 종목이 먼저, 그다음은 평소 거래대금이 큰 순이에요.</div>`;
+  let h=`<div class="note"><b>내일 볼 종목</b> = 2위 규칙(종가 신호)의 자리에 가까이 왔고, 오늘 오르는 힘이 모자랐던 종목이에요. 1년 최고가의 90% 이상까지 왔고 최근 20일은 쉬는 중이에요. 미리 사지 말고, 내일 2% 넘게 오르면서 거래대금이 1.5배로 늘고 같은 업종이 함께 오르는지만 보세요. 오늘 업종이 함께 오른 종목이 먼저, 그다음은 평소 거래대금이 큰 순이에요.</div>`;
   h+=L.length?`<div class="grid">${L.map((p,i)=>`<div class="sl-row" data-c="${esc(p.code)}"><div class="row"><span><b class="rank">${i+1}</b><b>${esc(p.name)}</b> <span class="muted">${esc(p.sector||"")}</span></span><span class="num">${fmt(p.price,p.market)} ${pct(p.chg)}</span></div>
 <div class="act">${(p.why||[]).map(esc).join(" · ")}</div><div class="act"><b>내일 이 값 위면 관심</b>${fmt(p.go,p.market)}</div></div>`).join("")}</div>`:`<div class="empty">지금은 해당하는 종목이 없어요</div>`;
   $("#pre").innerHTML=h;

@@ -139,7 +139,7 @@ def pre_signal(B, i, mkt):
     if not f or not f["hi250"] or f["v20"] < 3e9 or B["sma60"][i] is None or c[i] < B["sma60"][i]:
         return None
     near = c[i] / f["hi250"]
-    if not .93 <= near <= 1 or f["hi20"] >= f["hi250"] * .999 or f["chg"] >= .29:
+    if not .90 <= near <= 1 or f["hi20"] >= f["hi250"] * .999 or f["chg"] >= .29:
         return None
     return {"near": round(near * 100, 1), "gap": round((1 / near - 1) * 100, 2), "go": _r(c[i] * 1.02, mkt), "v20": round(f["v20"]), "vr": round(f["vr"], 2),
             "why": [f"1년 최고가까지 {(1 / near - 1) * 100:.1f}% 남음", f"최근 20일은 쉬는 중 · 하루 평균 거래대금 {f['v20'] / 1e8:,.0f}억"]}

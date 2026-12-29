@@ -42,7 +42,7 @@ def main():
            "신호": {k: sum(any(g["key"] == k for g in s["signals"]) for s in S) for k in keys}, "추천": sum(bool((s.get("combo") or {}).get("pass")) for s in S), "내일 볼": len(D.get("pre", [])), "기준일": D.get("day"),
            "주도 업종": [[d["d"], [[x["s"], x["n"], x["again"]] for x in d["sectors"]]] for d in D.get("leaders") or []],
            "돈의 이동": [{k: r[k] for k in ("s", "now", "was", "x", "r5", "r20", "nh", "tag", "q")} for r in ((D.get("rotation") or {}).get("rows") or [])[:16]], "분기": (D.get("rotation") or {}).get("quarters"),
-           "뉴스 분야": [[t["k"], t["n"], t["gov"]] for t in D.get("tally") or []], "수급": sum(bool(s.get("flow")) for s in S), "미분류": sum(s.get("sector") == "미분류" for s in S),
+           "뉴스 분야": [[t["k"], t["n"], t["gov"]] for t in D.get("tally") or []], "수급": sum(bool(s.get("flow")) for s in S), "몫 합계": round(sum(r["now"] for r in ((D.get("rotation") or {}).get("rows") or [])), 1), "미분류": sum(s.get("sector") == "미분류" for s in S),
            "오류": sorted({re.sub(r"^.*?: ", "", str(e))[:60] for e in D.get("errors", [])})[:8], "오류 수": len(D.get("errors", [])),
            "단계": re.findall(r"\[시간\] ([^:]+): 시작 후 ([\d.]+)분", log.getvalue())}
     f = build.ROOT / "site" / "index.html"

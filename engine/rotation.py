@@ -60,7 +60,8 @@ def table(pieces, sector):
                      "top": [k for k, _ in sorted(L, key=lambda x: -x[1]["v5"])[:3]]})
     for r in rows:
         big = r["now"] >= .5 or r["was"] >= .5
-        r["tag"] = ("돈이 들어오는 중" if big and (r["x"] or 0) >= 1.3 and (r["r5"] or 0) > 0 else
+        ok = (r["r5"] or 0) > 0 or ((r["r5"] or 0) > -1 and (r["r20"] or 0) > 0)
+        r["tag"] = ("돈이 들어오는 중" if big and (r["x"] or 0) >= 1.3 and ok else
                     "돈은 몰리는데 하락" if big and (r["x"] or 0) >= 1.3 else "돈이 빠지는 중" if big and (r["x"] or 9) <= .7 else "")
     rows.sort(key=lambda r: -r["now"])
     return {"day": day, "quarters": qn, "rows": rows}
@@ -83,7 +84,7 @@ def leaders(pieces, sector, names):
         cnt = {}
         for r, k in enumerate(order):
             s = sector.get(k)
-            if x[k][1] >= .05 and s and s != "미분류":
+            if x[k][1] >= .05 and s and s not in ("미분류", "기타"):
                 cnt.setdefault(s, []).append((k, r))
         rows = sorted(((s, L) for s, L in cnt.items() if len(L) >= 2), key=lambda y: (-len(y[1]), y[1][0][1]))[:6]
         item = lambda k, r: {"c": k, "n": names.get(k, k), "g": pc(x[k][1]), "r": r + 1, "next": pc(x[k][2])}  # noqa: E731

@@ -369,16 +369,21 @@ def _kr_sectors_mobile(log):
     import time as _t
     for no, nm in groups.items():
         try:
-            j = _get(f"https://m.stock.naver.com/api/stocks/industry/{no}?page=1&pageSize=100").json()
-            for lst in _walk(j):
-                for x in lst:
-                    code = x.get("itemCode") or x.get("reutersCode") or x.get("code")
-                    if code and re.fullmatch(r"\d{6}|\d{5}[A-Z0-9]", str(code)):
-                        out[str(code)] = nm
-                        try:
-                            TODAY_CHG[str(code)] = (nm, float(str(x.get("fluctuationsRatio")).replace(",", "")))
-                        except (TypeError, ValueError):
-                            pass
+            for page in range(1, 6):        # 한 번에 100개까지만 줘서, 큰 업종은 다음 쪽도 받음
+                j = _get(f"https://m.stock.naver.com/api/stocks/industry/{no}?page={page}&pageSize=100").json()
+                new = 0
+                for lst in _walk(j):
+                    for x in lst:
+                        code = x.get("itemCode") or x.get("reutersCode") or x.get("code")
+                        if code and re.fullmatch(r"\d{6}|\d{5}[A-Z0-9]", str(code)) and str(code) not in out:
+                            new += 1
+                            out[str(code)] = nm
+                            try:
+                                TODAY_CHG[str(code)] = (nm, float(str(x.get("fluctuationsRatio")).replace(",", "")))
+                            except (TypeError, ValueError):
+                                pass
+                if new < 90:
+                    break
         except Exception:  # noqa: BLE001
             pass
         _t.sleep(0.05)
