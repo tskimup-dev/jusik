@@ -146,6 +146,8 @@ def main():
         lead = np.zeros((N, T), bool)                       # 주도 업종(5%↑ 3종목 이상)에서 거래대금 1위
         for s in range(len(names)):
             z = np.where(sid == s)[0]
+            if not len(z):
+                continue
             q = np.where(act[z], val[z], -1)
             lead[z[q.argmax(0)], np.arange(T)] |= (A[s] >= 3) & (q.max(0) > 0)
         A1 = (c >= hi[250] * .95) & (hi[20] < hi[250] * .999) & up & (wick <= .01) & (vr >= 2) & (rank < 50) & (chg >= .02) & (nsec >= 3)
