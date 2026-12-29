@@ -1,7 +1,7 @@
 """매매 규칙 6개 (국내주식 · 일봉 · 매수 전용)
 
 2026-12-29에 규칙 76개를 같은 계좌(동시 5종목·종목당 20%·왕복 비용 0.5%)로 약 5년 돌려 순위를 매기고 위에서 6개만 남김.
-성적은 lab/rank_result.json 에서 읽음. 5·6위는 5년 동안 손해라 '참고'로만 두고 추천에는 쓰지 않음.
+성적은 lab/rank_result.json 에서 읽음. 자료를 일부러 흔든 12번 중 9번 이상 버틴 1·2위만 추천과 매매에 쓰고, 3~6위는 '참고'로만 둠.
 
   entry(B, i) → None 또는 {"stop","target","note", "need": {"rank":…, "nsec":…}}
   need 가 있으면 그날 시장 전체를 봐야 아는 조건(거래대금 순위, 같은 업종 동반 상승)이 남았다는 뜻 → confirm() 으로 마무리
@@ -28,7 +28,7 @@ def facts(B, i):
     ago20 = sum(vals[:-1]) / 20
     f = {"chg": c[i] / c[i - 1] - 1, "up": c[i] > b["o"], "wick": (h[i] - c[i]) / c[i], "val": vals[-1], "v20": sum(vals[1:]) / 20,
          "vr": vals[-1] / ago20 if ago20 else 0, "hi20": max(h[i - 20:i]), "hi60": max(h[i - 60:i]), "ma5": sum(c[i - 4:i + 1]) / 5,
-         "hi250": max(h[i - 250:i]) if i >= 250 else None}
+         "hi250": max(h[max(0, i - 250):i])}   # 상장 1년이 안 된 종목은 상장 뒤 최고가 (시험과 같음)
     B["_f"] = (i, f)
     return f
 
@@ -95,10 +95,10 @@ class CloseAB(Strategy):
 
 
 class Mover10(Strategy):
-    key, short, rank = "mover10", "신고가 급등", 3
+    key, short, rank, passed = "mover10", "신고가 급등", 3, False
     name = "60일 신고가 + 10% 상승 + 거래대금 500억"
     source, kinds = "서희파더 검색식", ("단타형",)
-    fit_why = "장 끝날 때 한 번 사고, 손절·익절은 자동 주문에 맡겨요"
+    fit_why = "참고만 하세요. 5년 시험에서 손해였어요"
     exit = {"sl": 5, "tp": 10, "hold": 5}
     videos = [("부자회사원 · 고수 47명 총정리", YT + "ZLJLcWIfj-Q")]
     rules = ["종가가 최근 60일 최고가를 넘음", "오늘 10% 이상 상승 (상한가는 제외)", "오늘 거래대금 500억 원 이상", "윗꼬리 3% 이하",
@@ -111,25 +111,25 @@ class Mover10(Strategy):
         return {"stop": B["c"][i] * .95, "target": B["c"][i] * 1.1, "need": {"nsec": 3}, "note": f"{f['chg'] * 100:.1f}% 올라 60일 최고가 돌파 · 거래대금 {f['val'] / 1e8:,.0f}억"}
 
 
-class Overnight(Strategy):
-    key, short, rank = "overnight", "하룻밤", 4
-    name = "신고가 근처 종가 → 다음 날 아침"
-    source, kinds = "돌팬티 · 신정재 · 디앤서", ("단타형",)
-    fit_why = "장 끝날 때 사고, 다음 날 아침 9시에 팔아요"
-    exit = {"morning": True}
+class HighSector(Strategy):
+    key, short, rank, passed = "highsec", "업종 신고가", 5, False
+    name = "1년 신고가 + 같은 업종 신고가 3개"
+    source = "박세익 · 홍인기"
+    fit_why = "참고만 하세요. 자료를 조금만 바꿔도 결과가 뒤집혔어요"
+    exit = {"sl": 10, "tp": 20, "hold": 40}
     videos = [("부자회사원 · 고수 47명 총정리", YT + "ZLJLcWIfj-Q")]
-    rules = ["1년 최고가의 97% 이상", "5일선 위", "오늘 3% 이상 오르고 시가보다 높게, 윗꼬리 1% 이하로 마감", "거래대금 순위 50위 안",
-             "같은 업종 동반 상승 2종목 이상", "종가에 사서 다음 거래일 아침 시가에 전부 판다"]
+    rules = ["종가가 1년 최고가를 넘음", "오늘 3% 이상 오르고 시가보다 높게 마감", "거래대금이 최근 20일 평균의 2배 이상, 순위 200위 안",
+             "같은 업종에서 오늘 1년 신고가를 낸 종목이 3개 이상(자기 포함)", "종가에 사서 −10% 손절, +20% 익절, 늦어도 40거래일째 종가에 정리"]
 
     def entry(self, B, i):
         f = facts(B, i)
-        if not liquid(f) or not f["hi250"] or B["c"][i] < f["hi250"] * .97 or B["c"][i] < f["ma5"] or f["wick"] > .01 or not f["up"] or f["chg"] < .03:
+        if not liquid(f) or B["c"][i] <= f["hi250"] or f["vr"] < 2 or not f["up"] or f["chg"] < .03:
             return None
-        return {"stop": B["c"][i] * .9, "target": None, "need": {"rank": 50, "nsec": 2}, "note": f"1년 최고가의 {B['c'][i] / f['hi250'] * 100:.0f}%에서 윗꼬리 없이 마감"}
+        return {"stop": B["c"][i] * .9, "target": B["c"][i] * 1.2, "need": {"rank": 200, "nh": 3}, "note": f"1년 최고가를 넘음 · 거래대금 {f['vr']:.1f}배"}
 
 
 class OrderBlock(Strategy):
-    key, short, rank, passed, entry_close = "ob", "오더블록 눌림", 5, False, False
+    key, short, rank, passed, entry_close = "ob", "오더블록 눌림", 4, False, False
     name = "오더블록 눌림 매수"
     source = "쉽알남 · 슈퍼트레이더"
     fit_why = "참고만 하세요. 5년 시험에서 손해였어요"
@@ -177,7 +177,7 @@ class BNF(Strategy):
         return {"stop": c[i] * 0.92, "target": s25, "note": f"25일선보다 {(1 - c[i - 1] / s25) * 100:.0f}% 아래에서 양봉"}
 
 
-ALL = [Friday(), CloseAB(), Mover10(), Overnight(), OrderBlock(), BNF()]
+ALL = [Friday(), CloseAB(), Mover10(), OrderBlock(), HighSector(), BNF()]
 BY_KEY = {s.key: s for s in ALL}
 MEMBERS, SUB = ALL, BY_KEY
 PASSED = [s.key for s in ALL if s.passed]
@@ -185,11 +185,15 @@ PASSED = [s.key for s in ALL if s.passed]
 
 # ---------------- 시장 전체를 봐야 아는 조건 ----------------
 def market_ctx(rows, sector):
-    """rows {코드: (날짜, 종가×거래량, 등락률)}, sector {코드: 업종} → 거래대금 순위와 업종 동반 상승 수 (시험과 같은 식)"""
+    """rows {코드: (날짜, 종가×거래량, 등락률, 1년 신고가인지)}, sector {코드: 업종} → 거래대금 순위와 업종 동반 상승 수 (시험과 같은 식)"""
     if not rows:
-        return {"day": None, "rank": {}, "nsec": {}, "hot": []}
-    day = max(d for d, _, _ in rows.values())
-    cur = {k: (v, g) for k, (d, v, g) in rows.items() if d == day and v > 0}
+        return {"day": None, "rank": {}, "nsec": {}, "nh": {}, "hot": []}
+    day = max(x[0] for x in rows.values())
+    cur = {k: x[1:3] for k, x in rows.items() if x[0] == day and x[1] > 0}
+    high = {}
+    for k in cur:
+        if len(rows[k]) > 3 and rows[k][3] and sector.get(k, "미분류") != "미분류":
+            high[sector[k]] = high.get(sector[k], 0) + 1
     order = sorted(cur, key=lambda k: -cur[k][0])
     rank = {k: n for n, k in enumerate(order)}
     cnt = {}
@@ -197,22 +201,24 @@ def market_ctx(rows, sector):
         s = sector.get(k)
         if s and s != "미분류" and cur[k][1] >= UP5:
             cnt.setdefault(s, []).append(k)
-    return {"day": day, "rank": rank, "nsec": {k: len(cnt.get(sector.get(k), [])) for k in cur},
+    return {"day": day, "rank": rank, "nsec": {k: len(cnt.get(sector.get(k), [])) for k in cur}, "nh": {k: high.get(sector.get(k), 0) for k in cur},
             "hot": sorted(([s, v] for s, v in cnt.items() if len(v) >= 2), key=lambda x: (-len(x[1]), rank[x[1][0]]))}
 
 
 def confirm(need, code, ctx):
     """남은 조건 확인 → (맞음, 설명)"""
-    r, n = ctx["rank"].get(code), ctx["nsec"].get(code, 0)
-    if r is None or r >= need.get("rank", 10 ** 9) or n < need.get("nsec", 0):
+    r, n, h = ctx["rank"].get(code), ctx["nsec"].get(code, 0), (ctx.get("nh") or {}).get(code, 0)
+    if r is None or r >= need.get("rank", 10 ** 9) or n < need.get("nsec", 0) or h < need.get("nh", 0):
         return False, ""
-    return True, f"거래대금 {r + 1}위 · 같은 업종 {n}종목 동반 상승"
+    return True, f"거래대금 {r + 1}위 · " + (f"같은 업종 신고가 {h}종목" if need.get("nh") else f"같은 업종 {n}종목 동반 상승")
 
 
 def plan(s, entry, stop, target):
     """직장인용 주문 계획"""
     w = lambda x: f"{x:,.0f}원"  # noqa: E731
     x = s.exit
+    if not s.passed and "sl" in x:
+        return ["참고용이에요. 추천과 자동매매에는 쓰지 않아요", f"파는 법: −{x['sl']}% 손절, +{x['tp']}% 익절, 늦어도 {x['hold']}거래일"]
     if x.get("morning"):
         return [f"사기: 오늘 장 끝나기 직전(15:20 무렵) {w(entry)} 근처. 오늘을 놓쳤으면 이 규칙은 건너뛰어요",
                 "팔기: 다음 거래일 아침 9시 시작하자마자 전부 팔아요. 더 들고 가지 않아요", "주의: 밤사이 떨어진 채 시작하면 손절선으로 막을 수 없어요"]
@@ -220,7 +226,7 @@ def plan(s, entry, stop, target):
         return [f"사기: 오늘 장 끝나기 직전(15:20 무렵) {w(entry)} 근처",
                 f"손절: 체결되면 바로 {w(stop)} 자동 매도를 걸어요 (−{x['sl']}%)", f"익절: {w(target)} (+{x['tp']}%). 그 전에 직접 팔아도 돼요",
                 f"늦어도 {x['hold']}거래일째 종가에 정리해요"]
-    return ["참고용이에요. 5년 시험에서 손해라 추천과 자동매매에는 쓰지 않아요", x["text"]]
+    return ["참고용이에요. 추천과 자동매매에는 쓰지 않아요", x["text"]]
 
 
 PRINCIPLES = [
@@ -228,7 +234,7 @@ PRINCIPLES = [
      "rules": ["돈이 몰리는 업종에서, 이미 신고가 근처까지 올라온 종목만 본다. 싸 보인다고 사지 않는다",
                "손절할 가격을 먼저 정하고, 그만큼 잃어도 괜찮은 수량만 산다", "애매하면 쉰다. 조건이 하나라도 빠지면 사지 않는다"]},
     {"title": "사고 나서", "videos": [],
-     "rules": ["손절선은 내리지 않는다. 떨어진 종목을 더 사지 않는다", "하룻밤 규칙으로 산 것은 다음 날 아침에 반드시 판다", "계좌가 10% 줄면 한 종목에 넣는 돈도 줄인다"]},
+     "rules": ["손절선은 내리지 않는다. 떨어진 종목을 더 사지 않는다", "금요일에 산 것은 다음 거래일 아침에 반드시 판다", "계좌가 10% 줄면 한 종목에 넣는 돈도 줄인다"]},
     {"title": "규칙을 바꿀 때", "videos": [],
-     "rules": ["새 방법은 먼저 이 순위 시험을 통과해야 한다. 앞 기간과 뒤 기간에서 모두 수익이어야 한다", "과거 성적은 미래를 보장하지 않는다. 처음에는 모의로, 실전은 1주부터"]},
+     "rules": ["새 방법은 먼저 이 순위 시험을 통과해야 한다. 자료를 조금 흔들어도 결과가 버텨야 한다", "과거 성적은 미래를 보장하지 않는다. 처음에는 모의로, 실전은 1주부터"]},
 ]

@@ -489,7 +489,7 @@ const lab=k=>((D.lab||{}).table||[]).find(x=>x.key===k);
 const sg=(v,d=1)=>v==null?"-":`${v>0?"+":v<0?"−":""}${Math.abs(v).toFixed(d)}`;
 const pc1=v=>v==null?'<span class="muted">-</span>':`<span class="pv ${v>0?"up":v<0?"down":""}">${sg(v)}%</span>`;
 const srcs=(a,S)=>`<div class="srcs">출처 ${a.filter(i=>i!=null&&S[i]).map(i=>`<a href="${esc(S[i].u)}" target="_blank" rel="noopener noreferrer">${esc(S[i].o)}</a>`).join(" · ")}</div>`;
-const fitTag=g=>g.passed===false?`<span class="tag hard">참고만 · 시험에서 손해</span>`:`<span class="tag okfit">시험 통과 ${g.rank}위</span>`;
+const fitTag=g=>g.passed===false?`<span class="tag hard">참고만</span>`:`<span class="tag okfit">시험 ${g.rank}위</span>`;
 const exitText=x=>x.morning?"다음 거래일 아침에 팔기":x.sl?`−${x.sl}% 손절 · +${x.tp}% 익절 · 늦어도 ${x.hold}거래일`:x.text;
 function sigBlock(s,g){return `<div class="sig"><div class="t">${esc(g.short)} ${g.key==="close_ab"&&g.passed?`<span class="tag">${g.grade}등급</span>`:""}${fitTag(g)}</div><div class="reason">${esc(g.note)}</div>
 <div class="lv num"><div><b>기준가(종가)</b>${fmt(g.entry,s.market)}</div><div><b>${g.morning?"파는 때":"손절 (−"+g.stop_pct+"%)"}</b>${g.morning?"다음 거래일 아침":`<span class="down">${fmt(g.stop,s.market)}</span>`}</div><div><b>${g.morning?"보유":"익절"}</b>${g.morning?"하룻밤":g.target?`<span class="up">${fmt(g.target,s.market)}</span>`:"-"}</div></div>
@@ -498,7 +498,8 @@ ${g.plan?`<div class="plan"><b>주문 순서</b><ul>${g.plan.map(x=>`<li>${esc(x
 function holdSummary(s){const h=s.holding;const hits=h.items.filter(i=>i.hit&&i.mine);
   return `<div class="sig"><div class="row"><span>보유 ${h.qty??"-"}주 · 평단 ${fmt(h.avg_price,s.market)}</span><b class="num">${pct(h.pnl_pct)}</b></div>${hits.length?`<ul class="chk-list">${hits.map(it=>`<li class="hit"><span class="r"><span class="dot"></span>${esc(it.rule)}</span><span class="num">${it.level!=null?fmt(it.level,s.market):""}</span></li>`).join("")}</ul>`:`<div class="reason">정한 손절가·목표가에 아직 닿지 않았어요</div>`}</div>`}
 
-/* ── 추천 = 시험을 통과한 규칙(1~4위)의 신호, 거래대금 큰 순 ── */
+/* ── 추천 = 쓰는 규칙(1·2위)의 신호, 거래대금 큰 순 ── */
+const nUse=()=>D.catalog.strategies.filter(c=>c.passed).length;
 const picksNow=()=>D.stocks.filter(s=>s.combo&&s.combo.pass).sort((a,b)=>b.combo.buy-a.combo.buy);
 function pickRow(s,i){const g=s.signals.filter(x=>x.passed)[0];
   return `<div class="sl-row" data-c="${esc(s.code)}"><div class="row"><span><b class="rank">${i+1}</b>${starBtn(s)}<b>${esc(s.name)}</b> <span class="muted">${esc(s.sector||"")}</span> <span class="tag okfit">${esc(g.short)}${g.key==="close_ab"?" "+g.grade:""}</span></span><span class="num">${fmt(s.price,s.market)} ${pct(s.chg)}</span></div>
@@ -509,7 +510,7 @@ const liveNow=()=>(D.live||[]).includes("국장");
 function renderToday(){
   const P=picksNow(),H=D.stocks.filter(s=>s.holding);
   let h=marketStrip();
-  h+=`<div class="split"><div><h2>오늘의 추천 <span class="cnt">시험을 통과한 규칙 4개 · ${P.length}개${liveNow()?" · 장중이라 바뀔 수 있어요":""}</span></h2>
+  h+=`<div class="split"><div><h2>오늘의 추천 <span class="cnt">시험에서 버틴 규칙 ${nUse()}개 · ${P.length}종목${liveNow()?" · 장중이라 바뀔 수 있어요":""}</span></h2>
 ${P.length?`<div class="sl-list">${P.slice(0,6).map(pickRow).join("")}</div>`:`<div class="empty">오늘은 조건을 모두 갖춘 종목이 없어요. 쉬는 날도 규칙이에요.</div>`}
 ${H.length?`<h2>내 보유</h2><div class="sl-list">${H.map(s=>`<div class="card click" data-c="${esc(s.code)}">${head(s)}${holdSummary(s)}</div>`).join("")}</div>`:""}</div>
 <div>${leadPanel(true)}${macroPanel()}</div></div>`;
@@ -581,10 +582,10 @@ function renderPre(){
 function renderBuy(){
   const P=picksNow(),ref=D.stocks.filter(s=>!(s.combo&&s.combo.pass)&&s.signals.length);
   const T=(D.lab||{})["통과합침"];
-  let h=`<div class="note"><b>추천 순서는 오늘 거래대금이 큰 순</b>이에요. 5년 시험에서 쓴 방식 그대로예요. 시장 단계, 업종 강도, 돈의 흐름 점수는 참고로만 적어요.${T?` 이 규칙 4개를 함께 썼을 때 5년 결과는 ${sg(T.total)}%, 가장 많이 줄었을 때 ${sg(T.mdd)}%였어요. 손해 보는 달이 절반쯤 돼요.`:""}</div>
+  let h=`<div class="note"><b>추천 순서는 오늘 거래대금이 큰 순</b>이에요. 5년 시험에서 쓴 방식 그대로예요. 시장 단계, 업종 강도, 돈의 흐름 점수는 참고로만 적어요.${T?` 이 규칙 ${nUse()}개를 함께 썼을 때 5년 결과는 ${sg(T.total)}%, 가장 많이 줄었을 때 ${sg(T.mdd)}%였어요. 최근 1년은 ${sg((D.lab["통과합침 최근1년"]||{}).total)}%라 요즘은 잘 맞지 않았어요.`:""}</div>
 <h2>오늘의 추천 <span class="cnt">${P.length}개 · ${esc(D.generated)}</span></h2>`;
   h+=P.length?`<div class="grid">${P.map((s,i)=>{const g=s.signals.filter(x=>x.passed)[0];return `<div class="card alert buy click" data-c="${esc(s.code)}">${head(s)}<div class="reason">${i+1}번째 · ${s.combo.why_b.map(esc).join(" · ")}</div>${chart(s,{h:150,n:60,levels:g.morning?[]:[{y:g.stop,c:"var(--down)",t:"손절"},{y:g.target,c:"var(--up)",t:"익절"}]})}${consensus(s)}${s.signals.map(x=>sigBlock(s,x)).join("")}</div>`}).join("")}</div>`:`<div class="empty">오늘은 조건을 모두 갖춘 종목이 없어요. 신호는 한 달에 몇 번만 나와요.</div>`;
-  if(ref.length)h+=`<h2>참고 <span class="cnt">5·6위 규칙 신호 ${ref.length}개 · 시험에서 손해라 추천하지 않아요</span></h2><div class="note">${ref.slice(0,40).map(s=>`<a href="#" data-c="${esc(s.code)}">${esc(s.name)}</a> (${esc(s.signals[0].short)})`).join(" · ")}</div>`;
+  if(ref.length)h+=`<h2>참고 <span class="cnt">3~6위 규칙 신호 ${ref.length}개 · 시험에서 버티지 못해 추천하지 않아요</span></h2><div class="note">${ref.slice(0,40).map(s=>`<a href="#" data-c="${esc(s.code)}">${esc(s.name)}</a> (${esc(s.signals[0].short)})`).join(" · ")}</div>`;
   $("#buy").innerHTML=h;
 }
 function renderSell(){
@@ -618,9 +619,9 @@ const p5=(raw,k)=>`${Math.max(0,Math.min(5,(raw||0)/CAP[k]*5)).toFixed(1)}<span 
 function renderRules(){
   const v=vs=>vs&&vs.length?`<div class="vids">${vs.map(x=>`<a href="${esc(x[1])}" target="_blank" rel="noopener noreferrer">▶ ${esc(x[0])}</a>`).join("")}</div>`:"";
   const L=D.lab||{};
-  let h=`<div class="note">규칙 ${L.rules||76}개를 같은 계좌로 5년 돌려 순위를 매기고 위에서 6개만 남겼어요. 나머지는 모두 지웠어요. <b>1~4위만 추천과 자동매매에 써요.</b> 5·6위는 5년 동안 손해라서 참고로만 보여요.</div>
+  let h=`<div class="note">규칙 ${L.rules||76}개를 같은 계좌로 5년 돌려 순위를 매기고 위에서 6개만 남겼어요. 나머지는 모두 지웠어요. 자료를 일부러 흔들어 12번 다시 시험했을 때 9번 이상 버틴 <b>1·2위만 추천과 자동매매에 써요.</b> 3~6위는 버티지 못해서 참고로만 보여요.</div>
 <div class="grid g3">${D.catalog.strategies.map(c=>{const b=lab(c.key),now=D.stocks.filter(s=>s.signals.some(g=>g.key===c.key)),held=(L["보유일"]||{})[c.key];return `<div class="card strat ${c.passed?"":"dim"}"><div class="row"><b style="font-size:16px"><b class="rank" ${c.passed?"":'style="background:var(--C)"'}>${c.rank}</b>${esc(c.name)}</b></div>
-<div style="margin:6px 0">${c.passed?'<span class="tag okfit">추천에 사용</span>':'<span class="tag hard">참고만 · 시험에서 손해</span>'}<span class="tag">${esc(c.source)}</span></div>
+<div style="margin:6px 0">${c.passed?'<span class="tag okfit">추천에 사용</span>':'<span class="tag hard">참고만</span>'}${((L["흔들기"]||{})[c.key])?`<span class="tag">흔들어도 버팀 ${L["흔들기"][c.key]["0보다 큼"]}/12번</span>`:""}<span class="tag">${esc(c.source)}</span></div>
 ${b?`<div class="lv num" style="grid-template-columns:repeat(3,1fr)"><div><b>5년 결과</b>${pc1(b.all.total)}</div><div><b>이긴 비율</b>${b.all.win}%</div><div><b>한 번 평균</b>${sg(b.all.avg,2)}%</div><div><b>앞 기간</b>${pc1(b.a.total)}</div><div><b>뒤 기간</b>${pc1(b.b.total)}</div><div><b>가장 줄었을 때</b>${sg(b.all.mdd)}%</div></div>`:""}
 <ol>${c.rules.map(r=>`<li>${esc(r)}</li>`).join("")}</ol><div class="reason"><b>파는 법</b> ${esc(exitText(c.exit))}${held?` · 평균 ${held}거래일 보유`:""}</div><div class="reason">${esc(c.fit_why)}</div>${v(c.videos)}
 <div class="picks"><span class="muted">지금 신호 ${now.length}종목</span> ${now.slice(0,8).map(s=>`<span class="pick" data-c="${esc(s.code)}">${esc(s.name)}</span>`).join("")}</div></div>`}).join("")}</div>
@@ -639,11 +640,11 @@ function renderRank(){
   const T=L["통과합침"],Y=L["통과합침 최근1년"],P=L["통과만 고르기 실력"],R=L["아무거나"],ln=L["선"]||{},keep=new Set(L.pick);
   const st=(t,v,s)=>`<div class="card"><div class="reason" style="margin:0">${t}</div><div style="font-size:19px;font-weight:700" class="num">${v}</div><div class="reason">${s}</div></div>`;
   let no=0;const num=L.table.map(x=>x.key==="close_a"?"":++no);
-  let h=`<div class="note">국내 보통주 ${L.stocks.toLocaleString()}종목, ${ymd(L.from)}~${ymd(L.to)}. 동시에 5종목, 한 종목에 계좌의 20%, 사고파는 비용 0.5%를 똑같이 적용했어요. 순위는 앞 기간과 뒤 기간 중 <b>더 나쁜 쪽의 안정성</b>으로 매겼어요. 한쪽에서만 잘된 규칙은 위로 못 올라와요.</div>
-<div class="mk">${st("두 기간 모두 수익",`${L["통과"].length}개`,`규칙 ${L.rules}개 중`)}${st("통과한 4개를 함께 쓰면",pc1(T.total),`5년 · 한 달 평균 ${sg(T.month_avg,2)}%`)}${st("가장 많이 줄었을 때",`${sg(T.mdd)}%`,`가장 나쁜 달 ${sg(T.month_worst)}%`)}${st("수익이 난 달",`${T.month_pos}%`,`최근 1년은 ${Y.month_pos}%`)}${st("같은 기간 코스피",pc1(L["지수"]["^KS11"]),"그냥 들고 있었다면")}${st("아무거나 샀다면",pc1(R.total),"거래대금 50위 안에서 무작위")}</div>
-<div class="split"><div>${ln["합침"]?`<h2>통과한 4개를 함께 썼을 때의 계좌</h2><div class="card">${lineSVG([{n:"4개 함께",v:ln["합침"],c:"var(--up)",w:2.4},{n:"종가 신호만",v:ln["close_ab"]||ln["합침"],c:"var(--accent)",w:1.4}])}</div>`:""}</div>
-<div><h2>믿기 전에 알아 둘 점</h2><div class="card"><ul class="ul"><li><b>우연일 수 있어요.</b> 많은 규칙 중 좋은 것만 골랐기 때문이에요. 과거에도 '그때까지 좋았던 규칙'을 골라 다음 6개월에 쓰는 방식을 이어 보면 ${sg(P.total)}%였어요.</li><li>코스피를 그냥 들고 있는 것보다 수익이 적었어요.</li><li>한 달 평균 ${sg(T.month_avg,2)}%는 100만 원이면 약 ${Math.round(T.month_avg*10000).toLocaleString()}원이에요. 절반의 달은 손해였어요.</li><li>상장폐지된 종목이 자료에 없어서 실제보다 좋게 나왔을 수 있어요.</li><li>분봉 단타는 자료가 없어 시험하지 못했어요.</li></ul></div></div></div>
-<h2>전체 순위 <span class="cnt">위 6개만 남기고 모두 지웠어요</span></h2><div class="tw"><table><thead><tr><th>순위</th><th style="text-align:left">규칙</th><th>거래</th><th>이긴 비율</th><th>한 번 평균</th><th>5년</th><th>앞 기간</th><th>뒤 기간</th><th>최근 1년</th><th>가장 줄었을 때</th></tr></thead><tbody>${L.table.slice(0,rankAll?200:15).map((x,i)=>`<tr class="${keep.has(x.key)?"keep":"dim"}"><td>${num[i]}</td><td style="text-align:left"><b>${esc(x.name)}</b> ${keep.has(x.key)?((L["통과"]||[]).includes(x.key)?'<span class="tag okfit">사용</span>':'<span class="tag hard">참고만</span>'):x.key==="close_a"?'<span class="tag">2위에 포함</span>':""}</td><td class="num">${x.all.n}</td><td class="num">${x.all.win}%</td><td class="num">${sg(x.all.avg,2)}%</td><td class="num">${pc1(x.all.total)}</td><td class="num">${pc1(x.a.total)}</td><td class="num">${pc1(x.b.total)}</td><td class="num">${pc1(x.y.total)}</td><td class="num">${sg(x.all.mdd)}%</td></tr>`).join("")}</tbody></table></div>
+  let h=`<div class="note">국내 보통주 ${L.stocks.toLocaleString()}종목, ${ymd(L.from)}~${ymd(L.to)}. 동시에 5종목, 한 종목에 계좌의 20%, 사고파는 비용 0.5%를 똑같이 적용했어요. 순위는 앞 기간과 뒤 기간 중 <b>더 나쁜 쪽의 안정성</b>으로 매겼어요. 한쪽에서만 잘된 규칙은 위로 못 올라와요. 그다음 상위 10개는 업종 자료 10% 지우기, 신호 20% 놓치기, 비용 바꾸기로 12번 흔들어서, 9번 이상 버틴 것만 써요.</div>
+<div class="mk">${st("흔들어도 버틴 규칙",`${L["통과"].length}개`,`규칙 ${L.rules}개 중`)}${st("이 규칙들을 함께 쓰면",pc1(T.total),`5년 · 한 달 평균 ${sg(T.month_avg,2)}%`)}${st("가장 많이 줄었을 때",`${sg(T.mdd)}%`,`가장 나쁜 달 ${sg(T.month_worst)}%`)}${st("수익이 난 달",`${T.month_pos}%`,`최근 1년은 ${Y.month_pos}%`)}${st("최근 1년",pc1(Y.total),"요즘 성적이에요")}${st("같은 기간 코스피",pc1(L["지수"]["^KS11"]),"그냥 들고 있었다면")}${st("아무거나 샀다면",pc1(R.total),"거래대금 50위 안에서 무작위")}</div>
+<div class="split"><div>${ln["합침"]?`<h2>쓰는 규칙을 함께 썼을 때의 계좌</h2><div class="card">${lineSVG([{n:"함께",v:ln["합침"],c:"var(--up)",w:2.4},{n:"종가 신호만",v:ln["close_ab"]||ln["합침"],c:"var(--accent)",w:1.4}])}</div>`:""}</div>
+<div><h2>믿기 전에 알아 둘 점</h2><div class="card"><ul class="ul"><li><b>우연일 수 있어요.</b> 많은 규칙 중 좋은 것만 골랐기 때문이에요. 과거에도 '그때까지 좋았던 규칙'을 골라 다음 6개월에 쓰는 방식을 이어 보면 ${sg(P.total)}%였어요.</li><li><b>최근 1년은 ${sg(Y.total)}%였어요.</b> 5년 평균이 좋아도 요즘은 맞지 않을 수 있어요.</li><li>5년 결과는 코스피(${sg(L["지수"]["^KS11"])}%)보다 ${T.total>L["지수"]["^KS11"]?"많았지만":"적었고"}, 가장 줄었을 때 ${sg(T.mdd)}%까지 내려갔어요.</li><li>한 달 평균 ${sg(T.month_avg,2)}%는 100만 원이면 약 ${Math.round(T.month_avg*10000).toLocaleString()}원이에요. 수익이 난 달은 ${T.month_pos}%였어요.</li><li>상장폐지된 종목이 자료에 없어서 실제보다 좋게 나왔을 수 있어요.</li><li>분봉 단타는 자료가 없어 시험하지 못했어요.</li></ul></div></div></div>
+<h2>전체 순위 <span class="cnt">위 6개만 남기고 모두 지웠어요</span></h2><div class="tw"><table><thead><tr><th>순위</th><th style="text-align:left">규칙</th><th>거래</th><th>이긴 비율</th><th>한 번 평균</th><th>5년</th><th>앞 기간</th><th>뒤 기간</th><th>최근 1년</th><th>가장 줄었을 때</th><th>흔들어도 버팀</th></tr></thead><tbody>${L.table.slice(0,rankAll?200:15).map((x,i)=>`<tr class="${keep.has(x.key)?"keep":"dim"}"><td>${num[i]}</td><td style="text-align:left"><b>${esc(x.name)}</b> ${keep.has(x.key)?((L["통과"]||[]).includes(x.key)?'<span class="tag okfit">사용</span>':'<span class="tag hard">참고만</span>'):x.key==="close_a"?'<span class="tag">2위에 포함</span>':""}</td><td class="num">${x.all.n}</td><td class="num">${x.all.win}%</td><td class="num">${sg(x.all.avg,2)}%</td><td class="num">${pc1(x.all.total)}</td><td class="num">${pc1(x.a.total)}</td><td class="num">${pc1(x.b.total)}</td><td class="num">${pc1(x.y.total)}</td><td class="num">${sg(x.all.mdd)}%</td><td class="num">${(L["흔들기"]||{})[x.key]?L["흔들기"][x.key]["0보다 큼"]+"/12":"-"}</td></tr>`).join("")}</tbody></table></div>
 <button type="button" class="ubtn" id="rkm" style="margin-top:10px">${rankAll?"15개만 보기":`${L.table.length}개 모두 보기`}</button>`;
   $("#rank").innerHTML=h;$("#rkm").onclick=()=>{rankAll=!rankAll;renderRank()};
 }

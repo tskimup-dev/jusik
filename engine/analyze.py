@@ -3,7 +3,7 @@ from ind import find_box, pivots, regime, volume_profile
 from strategies import ALL, BY_KEY, PRINCIPLES, confirm, facts, plan
 
 # 보유 종목 매도 점검에서 '내 규칙'으로 볼 항목
-STRAT_EXITS = {"close_ab": ["dd10"], "mover10": ["dd10"], "friday": [], "overnight": [], "ob": ["be", "ll10"], "bnf": []}
+STRAT_EXITS = {"close_ab": ["dd10"], "mover10": ["dd10"], "friday": [], "highsec": ["dd10"], "ob": ["be", "ll10"], "bnf": []}
 
 
 def _r(x, mkt):
@@ -149,7 +149,7 @@ MAX_STOP_PCT = 15
 
 
 def levels(out):
-    """통과한 규칙(1~4위)의 신호가 있으면 '매수 신호'. 5·6위는 참고만"""
+    """쓰는 규칙(1·2위)의 신호가 있으면 '매수 신호'. 3~6위는 참고만"""
     ok = [g for g in out["signals"] if g["passed"]]
     out["buy_level"] = out["buy_ok"] = "매수 신호" if ok else ""
 

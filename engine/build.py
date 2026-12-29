@@ -380,7 +380,7 @@ def load_history(demo, closes, pw=""):
 
 
 def snapshot(stocks, now):
-    """오늘 추천 기록 (통과한 규칙 1~4위의 신호만, 거래대금 큰 순)"""
+    """오늘 추천 기록 (쓰는 규칙 1·2위의 신호만, 거래대금 큰 순)"""
     hm = now.hour * 60 + now.minute
     mid = now.weekday() < 5 and 9 * 60 <= hm < 15 * 60 + 30     # 장중에 만든 것은 종가가 아니라 성적에서 뺌
     b = sorted([s for s in stocks if (s.get("combo") or {}).get("pass")], key=lambda s: -s["combo"]["buy"])[:20]
@@ -435,7 +435,7 @@ def money_board(stocks):
 
 
 def combo_scores(stocks, sec_rank=None, phase=None):
-    """추천 순서 = 통과한 규칙(1~4위) 신호가 난 종목을 오늘 거래대금이 큰 순으로 (순위 시험에서 쓴 방식 그대로).
+    """추천 순서 = 쓰는 규칙(1·2위) 신호가 난 종목을 오늘 거래대금이 큰 순으로 (순위 시험에서 쓴 방식 그대로).
     섹터 강도·돈의 흐름 점수·시장 단계는 참고로 적기만 하고 순서나 통과에는 쓰지 않음"""
     zone = {(r["market"], r["sector"]): r for r in (sec_rank or {}).get("KR", [])}
     for s in stocks:
@@ -696,7 +696,7 @@ def main():
                 continue
             if mkt == "KR":
                 x1, x0 = bars[-1], bars[-2]
-                today[it["code"]] = (str(x1["d"]), x1["c"] * x1["v"], x1["c"] / x0["c"] - 1 if x0["c"] else 0)
+                today[it["code"]] = (str(x1["d"]), x1["c"] * x1["v"], x1["c"] / x0["c"] - 1 if x0["c"] else 0, x1["c"] > max(b["h"] for b in bars[-251:-1]))
                 pieces[it["code"]] = rotation.piece(bars)
             mr = money_raw(B)
             if rs_value(mr) is not None:
