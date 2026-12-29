@@ -262,6 +262,27 @@ def main():
     cj = np.cumsum(jump, 1)
     taint[:, 120:] = (cj[:, 120:] - cj[:, :-120]) > 0
     taint[:, :120] = cj[:, :120] > 0
+    # 참고: 오늘 주도 업종(거래대금 100위 안에서 5% 이상 오른 종목 3개 이상)이 다음 날에도 주도하는지, 대장주를 그날 종가에 사면 어떤지
+    ld = SA >= 3
+    days_on = [t for t in range(START, T - 5) if ld[:, t].any()]
+    again = {str(n): round(100 * float(np.mean([ld[s, t + n] for t in days_on for s in np.where(ld[:, t])[0]])), 1) for n in (1, 2, 3, 5)}
+    base = round(100 * float(ld[:, START:].mean()), 1)
+    lead_r = {"다음 날 시가": [], "다음 날 종가": [], "5일 뒤 종가": []}
+    mkt = {"다음 날 종가": [], "5일 뒤 종가": []}
+    for t in days_on:
+        for s in np.where(ld[:, t])[0]:
+            z = np.where((sid == s) & act[:, t] & ~taint[:, t] & (chg0[:, t] < .29))[0]
+            if len(z):
+                k = z[np.argmax(val[z, t])]
+                lead_r["다음 날 시가"].append(o[k, t + 1] / c[k, t] - 1)
+                lead_r["다음 날 종가"].append(c[k, t + 1] / c[k, t] - 1)
+                lead_r["5일 뒤 종가"].append(c[k, t + 5] / c[k, t] - 1)
+                mkt["다음 날 종가"].append(np.nanmedian(c[:, t + 1] / c[:, t]) - 1)
+                mkt["5일 뒤 종가"].append(np.nanmedian(c[:, t + 5] / c[:, t]) - 1)
+    lead_stat = {"다시 주도": again, "아무 업종이나 주도": base, "표본": len(lead_r["다음 날 시가"]),
+                 "대장": {k: {"avg": round(float(np.nanmean(v)) * 100, 2), "win": round(100 * float(np.mean(np.array(v)[np.isfinite(v)] > 0)), 1)} for k, v in lead_r.items()},
+                 "보통 종목": {k: round(float(np.nanmean(v)) * 100, 2) for k, v in mkt.items()}}
+    say("주도 업종", lead_stat)
     trades, info = {}, {}
     for key, (name, src, sig, e, exi) in F.items():
         k, i = np.where(sig & ~taint & (v20 >= L.MINVAL) & (chg < .29) & np.isfinite(c))
@@ -373,7 +394,7 @@ def main():
         eq = ev(trs, START, T - 1)[1]
         return [[D[START + i][:6], round(float(eq[i]) * 100, 1)] for i in range(len(eq)) if i + 1 == len(eq) or D[START + i][:6] != D[START + i + 1][:6]]
     lines = {"합침": line(gm), **{k: line(trades[k]) for k in good}}
-    days_held = {k: round(float(np.mean([days["i"][t[4]] - days["i"][t[3]] for t in trades[k]])), 1) for k in pick}
+    days_held = {k: round(float(np.mean([days["i"][t[4]] - days["i"][t[3]] for t in trades[k] if t[3] >= D[START] and t[3] in days["i"] and t[4] in days["i"]])), 1) for k in pick}
     merged = [t for k in pick for t in trades[k]]
     res = {"at": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()), "stocks": N, "from": D[START], "to": D[-1], "split": D[mid], "cost": COST, "slots": L.SLOTS, "errors": errs,
            "rules": len(table), "양수": sum((x["all"].get("total") or -1) > 0 for x in table), "앞뒤 모두 양수": sum((x["앞"].get("total") or -1) > 0 and (x["뒤"].get("total") or -1) > 0 for x in table),
@@ -381,7 +402,7 @@ def main():
            "지수": {k: round((near(q, D[-1]) / near(q, D[START]) - 1) * 100, 1) for k, q in idx.items()},
            "고르기 실력": {**L.score(np.array(oos), ds, oosr), "from": ds[0]}, "folds": folds,
            "통과": good, "통과합침": ev(gm, START, T - 1)[0], "통과합침 최근1년": ev(gm, T - 250, T - 1)[0], "통과합침 앞": ev(gm, START, mid)[0], "통과합침 뒤": ev(gm, mid + 1, T - 1)[0],
-           "통과만 고르기 실력": {**L.score(np.array(oos2), ds2, oosr2), "from": ds2[0]}, "folds2": folds2, "선": lines, "보유일": days_held, "table": table}
+           "통과만 고르기 실력": {**L.score(np.array(oos2), ds2, oosr2), "from": ds2[0]}, "folds2": folds2, "선": lines, "보유일": days_held, "주도 업종": lead_stat, "table": table}
     OUT.write_text(json.dumps(res, ensure_ascii=False, indent=1, default=float), encoding="utf-8")
     say("끝", res["pick합침"], res["고르기 실력"], res["아무거나"])
 
