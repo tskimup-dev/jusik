@@ -40,6 +40,7 @@ def liquid(f):
 class Strategy:
     key = name = short = source = ""
     rank, passed = 0, True
+    bold = False                  # 공격형: 가장 뜨거운 종목을 따라 사는 위험한 규칙. 표시만 하고 추천·자동매매에는 안 씀
     entry_close = True            # 그날 종가에 삼
     videos, rules, exit = [], [], {}
     trend, fit, fit_why = True, "ok", ""
@@ -95,7 +96,7 @@ class CloseAB(Strategy):
 
 
 class Mover10(Strategy):
-    key, short, rank, passed = "mover10", "신고가 급등", 3, False
+    key, short, rank, passed, bold = "mover10", "신고가 급등", 3, False, True
     name = "60일 신고가 + 10% 상승 + 거래대금 500억"
     source, kinds = "서희파더 검색식", ("단타형",)
     fit_why = "참고만 하세요. 5년 시험에서 손해였어요"
@@ -112,7 +113,7 @@ class Mover10(Strategy):
 
 
 class HighSector(Strategy):
-    key, short, rank, passed = "highsec", "업종 신고가", 5, False
+    key, short, rank, passed, bold = "highsec", "업종 신고가", 5, False, True
     name = "1년 신고가 + 같은 업종 신고가 3개"
     source = "박세익 · 홍인기"
     fit_why = "참고만 하세요. 자료를 조금만 바꿔도 결과가 뒤집혔어요"

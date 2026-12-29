@@ -130,7 +130,7 @@ details.mem{border-top:1px solid var(--line);padding:8px 0}details.mem summary{c
 .plan b{display:block;margin-bottom:2px}.plan li{margin:2px 0}.plan ul{margin:0;padding-left:16px}
 .stale{background:var(--down);color:#fff;padding:6px 10px;border-radius:8px;font-size:12px;margin-top:10px}
 .kind{font-size:11px;font-weight:800;padding:2px 8px;border-radius:99px;margin-left:4px;white-space:nowrap}
-.kind.단타형{background:#fde7d9;color:#b4500b}.kind.스윙형{background:#e6ecff;color:#3b4cca}.kind.장투형{background:#dff3e6;color:#1d8a4c}
+.kind.단타형{background:#fde7d9;color:#b4500b}.kind.스윙형{background:#e6ecff;color:#3b4cca}
 .cols3{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
 .seg{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
 .seg button{border:1px solid var(--line);background:var(--panel);color:var(--sub);border-radius:99px;padding:4px 12px;font-size:12px}
@@ -334,14 +334,14 @@ function renderFav(){
   $("#fav").innerHTML=h;
 }
 
-/* ── 탭: 단타·장투 ── */
+/* ── 탭: 단타·스윙 ── */
 const KDESC={단타형:"변동이 크고 거래가 몰리는 종목이에요. 하루 안에 크게 움직일 수 있어요.",스윙형:"며칠에서 몇 주 들고 가기 좋은 종목이에요."};
 function renderKind(kind,id){
   const all=D.stocks.filter(s=>s.style&&s.style.kind===kind).filter(s=>bf.m==="all"||s.market===bf.m)
     .sort((a,b)=>(b.signals.length-a.signals.length)||(kind==="단타형"?b.style.d-a.style.d:b.style.l-a.style.l));
   const sig=all.filter(s=>s.signals.length);
   const row=s=>`<tr data-c="${esc(s.code)}" style="cursor:pointer"><td>${starBtn(s)}<b>${esc(s.name)}</b> ${ctry(s)}</td><td class="num">${fmt(s.price,s.market)}</td><td class="num">${pct(s.chg)}</td>
-<td style="white-space:normal;text-align:left;font-size:12px">${(kind==="장투형"?s.style.lr:kind==="단타형"?s.style.dr:[...s.style.dr.slice(0,2),...s.style.lr.slice(0,2)]).map(esc).join(" · ")}</td>
+<td style="white-space:normal;text-align:left;font-size:12px">${(kind==="단타형"?s.style.dr:[...s.style.dr.slice(0,2),...s.style.lr.slice(0,2)]).map(esc).join(" · ")}</td>
 <td class="num">${s.style.adr}%</td><td class="num">${s.style.r1y>0?"+":""}${s.style.r1y}%</td><td class="num">${s.style.mdd}%</td>
 <td>${s.signals.map(g=>`<span class="g ${g.grade}" style="width:20px;height:20px;font-size:11px">${g.grade}</span> ${esc(g.short)}`).join("<br>")||"-"}</td></tr>`;
   $("#"+id).innerHTML=`<h2><span class="kind ${kind}">${kind}</span> <span class="cnt">${all.length}개 · 매수 신호 ${sig.length}개</span></h2><div class="note">${KDESC[kind]}<br>분류 기준: 단타 점수(하루 변동폭·급등 횟수·인기 순위·거래대금).</div>
@@ -501,6 +501,18 @@ function holdSummary(s){const h=s.holding;const hits=h.items.filter(i=>i.hit&&i.
 /* ── 추천 = 쓰는 규칙(1·2위)의 신호, 거래대금 큰 순 ── */
 const nUse=()=>D.catalog.strategies.filter(c=>c.passed).length;
 const picksNow=()=>D.stocks.filter(s=>s.combo&&s.combo.pass).sort((a,b)=>b.combo.buy-a.combo.buy);
+/* 공격형: 3·5위 규칙 신호. 표시만 하고 추천에는 넣지 않음 */
+const boldSig=s=>s.signals.find(g=>strat(g.key).bold),boldOn=()=>store.get("bold")!=="0";
+const boldNow=()=>D.stocks.filter(s=>!(s.combo&&s.combo.pass)&&boldSig(s)).sort((a,b)=>(a.val_rank??999)-(b.val_rank??999));
+function boldPanel(full){
+  const L=boldNow(),R=D.catalog.strategies.filter(c=>c.bold),T=((D.lab||{}).table||[]),on=boldOn();
+  let h=`<h2>공격형 종목 <span class="cnt">위험 높음 · ${L.length}종목 · 추천이 아니에요</span> <button class="ubtn" data-bold style="float:right">${on?"숨기기":"보이기"}</button></h2>`;
+  if(!on)return h;
+  if(full)h+=`<div class="note" style="border-left:4px solid #ea580c;padding-left:12px;margin-bottom:12px">지금 가장 뜨겁게 오르는 종목이에요. 크게 오를 수도 있지만, 이 방식은 5년 시험에서 버티지 못했어요. ${R.map(c=>{const b=T.find(x=>x.key===c.key);return b?`<b>${esc(c.short)}</b>: 5년 ${sg(b.all.total)}%, 10번 중 ${Math.round(b.all.win/10)}번만 수익, 가장 줄었을 때 ${sg(b.all.mdd)}%`:""}).filter(Boolean).join(" · ")}. 자동매매도 사지 않아요.</div>`;
+  if(!L.length)return h+`<div class="empty">오늘은 공격형 조건에 맞는 종목이 없어요.</div>`;
+  if(!full)return h+`<div class="sl-list">${L.slice(0,5).map(s=>{const g=boldSig(s);return `<div class="sl-row" data-c="${esc(s.code)}"><div class="row"><span>${starBtn(s)}<b>${esc(s.name)}</b> <span class="muted">${esc(s.sector||"")}</span> <span class="tag hard">${esc(g.short)}</span></span><span class="num">${fmt(s.price,s.market)} ${pct(s.chg)}</span></div><div class="act">${s.val_rank!=null?`거래대금 ${s.val_rank+1}위 · `:""}하루에 평균 ${(s.adr||0).toFixed(1)}% 출렁여요</div></div>`}).join("")}</div>`;
+  return h+`<div class="grid">${L.slice(0,9).map(s=>{const g=boldSig(s);return `<div class="card alert click" style="border-left-color:#ea580c" data-c="${esc(s.code)}">${head(s)}<div class="reason"><span class="tag hard">위험 높음</span>${s.val_rank!=null?`거래대금 ${s.val_rank+1}위 · `:""}하루에 평균 <b>${(s.adr||0).toFixed(1)}%</b> 출렁여요</div>${chart(s,{h:150,n:60,levels:[{y:g.stop,c:"var(--down)",t:"손절"},{y:g.target,c:"var(--up)",t:"익절"}]})}${sigBlock(s,g)}</div>`}).join("")}</div>${L.length>9?`<div class="note">그 밖에: ${L.slice(9,40).map(s=>`<a href="#" data-c="${esc(s.code)}">${esc(s.name)}</a>`).join(" · ")}</div>`:""}`;
+}
 function pickRow(s,i){const g=s.signals.filter(x=>x.passed)[0];
   return `<div class="sl-row" data-c="${esc(s.code)}"><div class="row"><span><b class="rank">${i+1}</b>${starBtn(s)}<b>${esc(s.name)}</b> <span class="muted">${esc(s.sector||"")}</span> <span class="tag okfit">${esc(g.short)}${g.key==="close_ab"?" "+g.grade:""}</span></span><span class="num">${fmt(s.price,s.market)} ${pct(s.chg)}</span></div>
 <div class="act">${s.combo.why_b.map(esc).join(" · ")}</div><div class="act"><b>파는 법</b>${esc(exitText(strat(g.key).exit||{}))}</div></div>`}
@@ -512,6 +524,7 @@ function renderToday(){
   let h=marketStrip();
   h+=`<div class="split"><div><h2>오늘의 추천 <span class="cnt">시험에서 버틴 규칙 ${nUse()}개 · ${P.length}종목${liveNow()?" · 장중이라 바뀔 수 있어요":""}</span></h2>
 ${P.length?`<div class="sl-list">${P.slice(0,6).map(pickRow).join("")}</div>`:`<div class="empty">오늘은 조건을 모두 갖춘 종목이 없어요. 쉬는 날도 규칙이에요.</div>`}
+${boldPanel(false)}
 ${H.length?`<h2>내 보유</h2><div class="sl-list">${H.map(s=>`<div class="card click" data-c="${esc(s.code)}">${head(s)}${holdSummary(s)}</div>`).join("")}</div>`:""}</div>
 <div>${leadPanel(true)}${macroPanel()}</div></div>`;
   h+=flowTables();
@@ -580,12 +593,13 @@ function renderPre(){
   $("#pre").innerHTML=h;
 }
 function renderBuy(){
-  const P=picksNow(),ref=D.stocks.filter(s=>!(s.combo&&s.combo.pass)&&s.signals.length);
+  const P=picksNow(),ref=D.stocks.filter(s=>!(s.combo&&s.combo.pass)&&s.signals.length&&!boldSig(s));
   const T=(D.lab||{})["통과합침"];
   let h=`<div class="note"><b>추천 순서는 오늘 거래대금이 큰 순</b>이에요. 5년 시험에서 쓴 방식 그대로예요. 시장 단계, 업종 강도, 돈의 흐름 점수는 참고로만 적어요.${T?` 이 규칙 ${nUse()}개를 함께 썼을 때 5년 결과는 ${sg(T.total)}%, 가장 많이 줄었을 때 ${sg(T.mdd)}%였어요. 최근 1년은 ${sg((D.lab["통과합침 최근1년"]||{}).total)}%라 요즘은 잘 맞지 않았어요.`:""}</div>
 <h2>오늘의 추천 <span class="cnt">${P.length}개 · ${esc(D.generated)}</span></h2>`;
   h+=P.length?`<div class="grid">${P.map((s,i)=>{const g=s.signals.filter(x=>x.passed)[0];return `<div class="card alert buy click" data-c="${esc(s.code)}">${head(s)}<div class="reason">${i+1}번째 · ${s.combo.why_b.map(esc).join(" · ")}</div>${chart(s,{h:150,n:60,levels:g.morning?[]:[{y:g.stop,c:"var(--down)",t:"손절"},{y:g.target,c:"var(--up)",t:"익절"}]})}${consensus(s)}${s.signals.map(x=>sigBlock(s,x)).join("")}</div>`}).join("")}</div>`:`<div class="empty">오늘은 조건을 모두 갖춘 종목이 없어요. 신호는 한 달에 몇 번만 나와요.</div>`;
-  if(ref.length)h+=`<h2>참고 <span class="cnt">3~6위 규칙 신호 ${ref.length}개 · 시험에서 버티지 못해 추천하지 않아요</span></h2><div class="note">${ref.slice(0,40).map(s=>`<a href="#" data-c="${esc(s.code)}">${esc(s.name)}</a> (${esc(s.signals[0].short)})`).join(" · ")}</div>`;
+  h+=boldPanel(true);
+  if(ref.length)h+=`<h2>참고 <span class="cnt">나머지 규칙 신호 ${ref.length}개 · 시험에서 버티지 못해 추천하지 않아요</span></h2><div class="note">${ref.slice(0,40).map(s=>`<a href="#" data-c="${esc(s.code)}">${esc(s.name)}</a> (${esc(s.signals[0].short)})`).join(" · ")}</div>`;
   $("#buy").innerHTML=h;
 }
 function renderSell(){
@@ -680,7 +694,8 @@ function render(){
 $("#nav").addEventListener("click",e=>{const g=e.target.dataset.g;if(!g)return;
   showTab(lastTab[g]||document.querySelector(`#subnav [data-sg="${g}"] button`).dataset.t);window.scrollTo(0,0)});
 $("#subnav").addEventListener("click",e=>{const t=e.target.dataset.t;if(!t)return;showTab(t);window.scrollTo(0,0)});
-document.addEventListener("click",e=>{const st=e.target.closest("[data-fav]");
+document.addEventListener("click",e=>{if(e.target.closest("[data-bold]")){store.set("bold",boldOn()?"0":"1");renderToday();renderBuy();return}
+  const st=e.target.closest("[data-fav]");
   if(st){e.preventDefault();e.stopPropagation();fav.toggle(st.dataset.fav,st.dataset.n);
     const inDetail=!!e.target.closest("#detail");renderToday();renderBuy();renderSell();renderSec();renderRules();renderFav();renderStyle();renderDisc();renderAll();
     if(inDetail)detail(st.dataset.fav);return}

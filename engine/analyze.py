@@ -271,7 +271,7 @@ US_ETF = {"SPY", "QQQ", "VOO", "IVV", "VTI", "DIA", "IWM", "SCHD", "TLT", "GLD",
 
 
 def style(item, B, tags):
-    """단타형 / 스윙형 / 장투형 분류 (점수와 근거)"""
+    """단타형 / 스윙형 분류 (점수와 근거)"""
     i = len(B["c"]) - 1
     c = B["c"]
     name, code, mkt = item.get("name", ""), item["code"], item.get("market", "KR")
@@ -306,17 +306,12 @@ def style(item, B, tags):
     if up200: l += 1; lr.append("200일선 위 장기 상승")  # noqa: E701,E702
     if r1y > 0: l += 1; lr.append(f"1년 {r1y:+.0f}%")  # noqa: E701,E702
     if mdd > -0.30: l += 1; lr.append(f"1년 최대낙폭 {mdd * 100:.0f}%로 안정")  # noqa: E701,E702
-    if l >= 4 and d <= 2:
-        kind = "장투형"
-    elif d >= 4:
-        kind = "단타형"
-    else:
-        kind = "스윙형"
+    kind = "단타형" if d >= 4 else "스윙형"       # 장기 보유용 분류는 없앰 (단타·스윙만 다룸)
     return {"kind": kind, "d": d, "l": l, "dr": dr, "lr": lr, "adr": round(adr, 2), "vol": round(vol_ann, 1),
             "r1y": round(r1y, 1), "r3m": round(r3m, 1), "mdd": round(mdd * 100, 1), "etf": is_etf}
 
 
 def strategy_catalog():
-    return {"strategies": [{"key": s.key, "short": s.short, "name": s.name, "rules": s.rules, "rank": s.rank, "passed": s.passed, "source": s.source, "exit": s.exit,
+    return {"strategies": [{"key": s.key, "short": s.short, "name": s.name, "rules": s.rules, "rank": s.rank, "passed": s.passed, "bold": s.bold, "source": s.source, "exit": s.exit,
                             "members": [], "kinds": list(s.kinds), "videos": s.videos, "trend": s.trend, "fam": s.fam(), "fit": "ok" if s.passed else "hard", "fit_why": s.fit_why} for s in ALL],
             "principles": PRINCIPLES, "exits": STRAT_EXITS, "by_key": list(BY_KEY), "alias": {}}
