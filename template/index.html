@@ -33,7 +33,7 @@ button{font:inherit;cursor:pointer}
 .chk{display:flex;gap:8px;align-items:center;margin-top:12px;font-size:13px;color:var(--sub)}
 #err{color:var(--up);font-size:13px;min-height:20px;margin-top:8px}
 /* layout */
-#app{display:none;max-width:1680px;margin:0 auto;padding:0 18px 80px}
+#app{display:none;max-width:1680px;margin:0 auto;padding:0 18px 24px}
 header{position:sticky;top:0;z-index:5;background:var(--bg);padding:14px 0 0}
 .top{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
 .top h1{font-size:17px;margin:0}.top .gen{font-size:12px;color:var(--sub)}
@@ -68,6 +68,8 @@ h2 .cnt{font-size:12px;color:var(--sub);font-weight:500}
 .nm{font-weight:700;font-size:15px}.cd{font-size:12px;color:var(--sub);margin-left:6px}
 .px{font-size:15px;font-weight:600}
 .tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:99px;background:var(--soft);color:var(--sub);font-weight:600;margin-right:4px}
+.n3{display:grid;gap:12px;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:6px}.nb{display:flex;flex-direction:column;min-height:0;min-width:0;padding:0;margin:0;overflow:hidden}.hs{display:grid;gap:12px;grid-template-columns:minmax(300px,420px) minmax(0,1fr);margin-top:12px}.hr{display:flex;justify-content:space-between;gap:10px;width:100%;padding:11px 14px;border:0;border-bottom:1px solid var(--line);background:none;color:inherit;font:inherit;font-size:14px;text-align:left;cursor:pointer}.hr.on{background:var(--soft);box-shadow:inset 4px 0 0 var(--accent)}.hr .muted{font-size:12px}.hg{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));align-content:start;padding:12px 14px}.hg .sl-row{margin:0}.mk.h6{grid-template-columns:repeat(auto-fit,minmax(210px,1fr))}@media(max-width:899px){.mk.h6{grid-template-columns:repeat(2,minmax(0,1fr))}.hs{grid-template-columns:1fr}.hs .nb:first-child .nl{max-height:32vh}.hs .nb:last-child .nl{max-height:none}}
+.nh{padding:12px 14px;border-bottom:1px solid var(--line);font-size:16px}.nh .cnt{font-size:12px;font-weight:500}.nl{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:2px 14px 8px}.nr{display:grid;grid-template-columns:86px 1fr;gap:8px;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px;line-height:1.5}.nr>span{font-size:12px;padding-top:2px}.nr .muted{font-size:12px}@media(max-width:899px){.n3{grid-template-columns:1fr}.nl{max-height:58vh}}
 .rd{margin-top:10px;border-top:1px solid var(--line);padding-top:10px}.rdr{display:grid;grid-template-columns:76px minmax(110px,auto) 1fr;gap:4px 10px;align-items:baseline;padding:6px 0;border-bottom:1px solid var(--line);font-size:13.5px}.rdr>span:first-child{color:var(--sub);font-weight:600}.rdr .tag{justify-self:start;font-size:12px;margin:0}@media(max-width:620px){.rdr{grid-template-columns:70px 1fr}.rdr>span:last-child{grid-column:1/-1}}.kd{margin:14px 0 6px;font-size:15px}.kd small{font-weight:500;color:var(--sub);font-size:12px}.ba{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr))}.ba svg{width:100%;height:auto;display:block;background:var(--soft);border-radius:10px;margin:8px 0}.ba text{font-size:11px;fill:var(--sub)}.ba ul{margin:6px 0 0;padding-left:18px;font-size:13.5px;line-height:1.7}
 .tag.상승{color:var(--up)}.tag.하락{color:var(--down)}
 .g{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:7px;color:#fff;font-weight:800;font-size:13px}
@@ -469,27 +471,34 @@ function bindPro(s){
   $("#finsel").onclick=e=>{if(e.target.dataset.f)show(e.target.dataset.f)};show("y");
 }
 
+/* 서양 글자로 잘못 읽혀 깨진 한글 되살리기 (예전 자동매매가 올린 뉴스) */
+const unmoji=s=>{if(typeof s!=="string"||!/[\u00c2-\u00f4][\u0080-\u00bf]/.test(s)||/[^\u0000-\u00ff]/.test(s))return s;try{const t=new TextDecoder("utf-8").decode(Uint8Array.from(s,c=>c.charCodeAt(0)));return /[가-힣]/.test(t)?t.replace(/\ufffd/g,""):s}catch(e){return s}};
+const fixNews=N=>{if(N)for(const k of ["flash","market","gov"])for(const x of N[k]||[]){for(const f of ["t","o","dt"])x[f]=unmoji(x[f]);if(/ì|ë|º/.test(x.dt||""))x.dt=""}return N};
 /* ── 탭: 뉴스·발표 (자동매매가 15분마다 올리는 최신본 → 없으면 업데이트 때 받은 것) ── */
 let NEWS=null;
 const NAMES=()=>{if(NAMES.m)return NAMES.m;NAMES.m=ALLS().filter(x=>x.name&&x.name.length>=3).map(x=>[x.name,x.code]).sort((a,b)=>b[0].length-a[0].length);return NAMES.m};
 function tagStocks(t){const out=[];for(const[n,c] of NAMES()){if(t.includes(n)&&!out.some(o=>o[0].includes(n))){out.push([n,c]);if(out.length>=3)break}}return out}
 function newsFor(s){const N=NEWS||D.news;if(!N||!s.name||s.name.length<2)return[];return [...(N.flash||[]),...(N.market||[])].filter(n=>n.t&&n.t.includes(s.name)).slice(0,5)}
-function newsRows(L){return L.length?`<div class="card">${L.map(n=>{const tg=tagStocks(n.t);return `<div class="reason"><span class="muted num">${esc((n.dt||"").slice(5))}</span> ${n.u?`<a href="${esc(n.u)}" target="_blank" rel="noopener">${esc(n.t)}</a>`:esc(n.t)} <span class="muted">${esc(n.o||"")}</span>${tg.map(([nm,c])=>` <span class="pick" data-c="${esc(c)}">${esc(nm)}</span>`).join("")}</div>`}).join("")}</div>`:`<div class="note">아직 없어요</div>`}
+function newsRows(L){return L.length?L.map(n=>{const tg=tagStocks(n.t);return `<div class="nr"><span class="muted num">${esc((n.dt||"").slice(5)||"-")}</span><div>${n.u?`<a href="${esc(n.u)}" target="_blank" rel="noopener">${esc(n.t)}</a>`:esc(n.t)}<div><span class="muted">${esc(n.o||"")}</span>${tg.map(([nm,c])=>` <span class="pick" data-c="${esc(c)}">${esc(nm)}</span>`).join("")}</div></div></div>`}).join(""):`<div class="note" style="padding:10px">아직 없어요</div>`}
+/* 뉴스 세 칸: 화면은 그대로 두고 칸마다 따로 스크롤 */
+function fitBox(){const g=document.querySelector("section.on .n3, section.on .hs");if(!g)return;
+  if(innerWidth<900){g.style.height="";return}
+  g.style.height="320px";const y=e=>e.getBoundingClientRect().bottom,pad=e=>parseFloat(getComputedStyle(e).paddingBottom)||0,f=$("#foot");
+  g.style.height=Math.max(280,Math.floor(innerHeight-(g.getBoundingClientRect().top+scrollY)-(y(f)-y(g))-pad(f.parentElement)-pad(document.body)-14))+"px"}
+addEventListener("resize",fitBox);
 function renderNews(){
-  const N=NEWS||D.news;
-  if(!N){$("#news").innerHTML=`<h2>뉴스·발표</h2><div class="note">아직 받은 뉴스가 없어요. 자동매매 프로그램이 켜져 있으면 15분마다 새로 올려요.</div>`;return}
-  $("#news").innerHTML=`<h2>뉴스·발표 <span class="cnt">${esc(N.at||"")} 기준 · ${NEWS?"자동매매가 15분마다 올림":"업데이트 때 받은 것"} · 제목을 누르면 원문</span></h2>
-<div class="note">종목 이름이 들어간 기사는 오른쪽에 종목 표시가 붙어요 — 누르면 그 종목 상세. 단타·스윙 재료(공시·계약·정책) 확인용이에요.</div>
-<h2>속보 <span class="cnt">네이버 증권</span></h2>${newsRows(N.flash||[])}
-<h2>증권·경제 주요 뉴스 <span class="cnt">네이버 · 다음</span></h2>${newsRows(N.market||[])}
-<h2>정부 발표 <span class="cnt">정책브리핑 보도자료(경제 부처) · 금융위원회</span></h2>${newsRows(N.gov||[])}
-${(N.errors||[]).length?`<div class="note">못 받은 곳: ${N.errors.map(esc).join(", ")}</div>`:""}`;
+  const N=NEWS||fixNews(D.news);
+  if(!N){$("#news").innerHTML=`<h2>뉴스·발표</h2><div class="note">아직 받은 뉴스가 없어요. 위의 ⟳ 업데이트를 누르면 새로 받아요.</div>`;return}
+  $("#news").innerHTML=`<h2>뉴스·발표 <span class="cnt">${esc(N.at||"")} 기준 · ${NEWS?"자동매매가 15분마다 올림":"⟳ 업데이트 때 받은 것 (15분마다 새 뉴스는 UP_trading → 시장 → 뉴스)"} · 제목을 누르면 원문</span></h2>
+<div class="n3">${[["속보","네이버 증권",N.flash],["증권·경제 주요 뉴스","네이버 · 다음",N.market],["정부 발표","정책브리핑 · 금융위원회",N.gov]].map(([t,w,L])=>`<div class="card nb"><div class="nh"><b>${t}</b> <span class="cnt">${w} · ${(L||[]).length}건</span></div><div class="nl" tabindex="0" aria-label="${t} 목록">${newsRows(L||[])}</div></div>`).join("")}</div>
+<div class="note">기사에 나온 종목 이름을 누르면 그 종목 상세가 열려요.</div>
+${(N.errors||[]).length?`<div class="note">못 받은 곳: ${N.errors.map(esc).join(", ")}</div>`:""}`;fitBox();
 }
 async function loadNews(){  // 공개 저장소의 news 가지(branch)에 자동매매가 올린 최신 뉴스
   try{const own=location.hostname.split(".")[0]||"tskimup-dev",repo=location.pathname.split("/")[1]||"jusik";
     const r=await fetch(`https://raw.githubusercontent.com/${own}/${repo}/news/news.json?t=${Date.now()}`,{cache:"no-store"});
     if(!r.ok)return;const j=await r.json();
-    if(j&&j.at&&(!D.news||!D.news.at||j.at>D.news.at)){NEWS=j;renderNews()}}catch(e){}
+    if(j&&j.at&&(!D.news||!D.news.at||j.at>D.news.at)){NEWS=fixNews(j);renderNews()}}catch(e){}
 }
 function closeDetail(){$("#detail").style.display="none";document.body.style.overflow=""}
 document.addEventListener("keydown",e=>{if(e.key==="Escape")closeDetail()});
@@ -634,15 +643,25 @@ ${H.length?`<h2>내 보유 (설정에 적은 종목)</h2><div class="sl-list">${
 function pathSVG(path){if(!path.length)return'<span class="muted" style="font-size:12px">아직 다음 거래일 전</span>';
   const w=Math.max(60,path.length*12),h=34,m=Math.max(3,...path.map(Math.abs)),bw=Math.min(10,w/path.length-2);
   return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><line x1="0" y1="${h/2}" x2="${w}" y2="${h/2}" stroke="var(--line)"/>${path.map((v,i)=>{const bh=Math.abs(v)/m*(h/2-1);return `<rect x="${i*(w/path.length)+1}" y="${v>=0?h/2-bh:h/2}" width="${bw}" height="${Math.max(1,bh)}" fill="${v>=0?"var(--up)":"var(--down)"}"><title>${i+1}일째 ${v>0?"+":""}${v}%</title></rect>`}).join("")}</svg>`}
+let histPick=0;
 function renderHist(){
-  const T=D.track||[],LS=D.live_stat||{};
-  let h=`<div class="note">업데이트할 때마다 추천한 종목을 적어 두고, 그 뒤 종가가 얼마나 움직였는지 보여 줘요. 하루에 여러 번 업데이트하면 마지막 것만 남아요. <b>예전 규칙</b> 표시는 이번에 지운 규칙으로 추천했던 기록이에요.</div>`;
-  h+=`<h2>새 규칙의 실제 성적 <span class="cnt">추천 뒤 규칙대로 팔았다면 · 비용 0.5% 뺌</span></h2><div class="mk">${D.catalog.strategies.filter(c=>c.passed).map(c=>{const a=LS[c.key],b=lab(c.key);return `<div class="card"><b>${esc(c.short)}</b><div class="num">${a?`${pc1(a.avg)} <span class="muted">${a.n}건 · 이긴 비율 ${a.win}%</span>`:'<span class="muted">아직 없음</span>'}</div>${b?`<div class="reason">5년 시험 ${sg(b.all.avg,2)}% · ${b.all.win}%</div>`:""}</div>`}).join("")}</div>`;
-  if(!T.length){$("#hist").innerHTML=h+`<div class="empty">아직 지난 기록이 없어요. 오늘 추천부터 쌓여요.</div>`;return}
-  const stat=L=>{const v=L.filter(x=>x.path.length);if(!v.length)return"아직 다음 거래일 전";const avg=v.reduce((a,x)=>a+x.ret,0)/v.length;return `평균 ${pc1(avg)} · 오른 종목 <b>${v.filter(x=>x.ret>0).length}/${v.length}</b>`};
-  const rows=L=>L.length?`<div class="grid">${L.map(x=>`<div class="sl-row" data-c="${esc(x.code)}"><div class="row"><span><b>${esc(x.name)}</b> <span class="tag">${x.r?esc(strat(x.r).short):"예전 규칙"}</span></span><span class="num">${fmt(x.price,x.market)} → ${fmt(x.now,x.market)} ${pc1(x.ret)}</span></div><div class="row" style="margin-top:6px;justify-content:flex-start;gap:12px">${pathSVG(x.path)}${x.end&&x.end!=="보유 중"?`<span class="muted" style="font-size:12px">${esc(x.end)} ${sg(x.end_ret)}%</span>`:""}</div></div>`).join("")}</div>`:`<div class="empty">그날은 추천이 없었어요</div>`;
-  h+=T.map((d,k)=>k<2?`<h2>${esc(d.t)} 추천 <span class="cnt">${stat(d.buy)}</span></h2>${rows(d.buy)}`:`<details class="card" style="margin-top:10px"><summary><b>${esc(d.t)} 추천</b> <span class="muted">${stat(d.buy)}</span></summary>${rows(d.buy)}</details>`).join("");
+  const LS=D.live_stat||{},G=[];
+  // 쉬는 날 등 같은 종목·같은 값으로 거듭 추천한 날은 한 줄로 묶음
+  for(const d of D.track||[]){const key=d.buy.map(x=>x.code+x.price).sort().join(),g=G[G.length-1];if(g&&key&&g.key===key)g.t.push(d.t);else G.push({key,t:[d.t],buy:d.buy})}
+  const sum=L=>{const v=L.filter(x=>x.path.length);return {n:v.length,up:v.filter(x=>x.ret>0).length,avg:v.length?v.reduce((a,x)=>a+x.ret,0)/v.length:null}};
+  const all=sum(G.flatMap(g=>g.buy)),box=(t,v,w)=>`<div class="card"><div class="reason" style="margin:0">${t}</div><div class="num" style="font-size:18px;font-weight:700">${v}</div><div class="reason">${w}</div></div>`;
+  const flat=G.flatMap(g=>g.buy.filter(x=>x.path.length).map(x=>({...x,t:g.t[0]}))).sort((a,b)=>b.ret-a.ret),end=x=>x?box(x.ret>0||x===flat[0]?"가장 많이 오른 추천":"가장 많이 내린 추천",pc1(x.ret),`${esc(x.name)} · ${esc(x.t.slice(0,5))} 추천`):"";
+  let h=`<div class="note">업데이트할 때마다 추천한 종목을 적어 두고, 그 뒤 종가가 얼마나 움직였는지 보여 줘요. 같은 종목이 거듭 나온 날은 한 줄로 묶었어요. <b>예전 규칙</b> 표시는 지운 규칙으로 추천했던 기록이에요.</div>
+<div class="mk h6">${D.catalog.strategies.filter(c=>c.passed).map(c=>{const a=LS[c.key],b=lab(c.key);return box(`${(c.exit||{}).morning?"⚡ 단타":"📈 스윙"} · ${esc(c.short)}`,a?pc1(a.avg):"아직 없음",(a?`${a.n}건 · 이긴 비율 ${a.win}% · `:"새 규칙 성적은 이제부터 쌓여요 · ")+(b?`5년 시험 ${sg(b.all.avg,2)}%`:""))}).join("")}${all.n?box("지금까지 추천 전체",pc1(all.avg),`${all.n}건 가운데 ${all.up}건 오름`):""}${flat.length>1?end(flat[0])+box("가장 많이 내린 추천",pc1(flat[flat.length-1].ret),`${esc(flat[flat.length-1].name)} · ${esc(flat[flat.length-1].t.slice(0,5))} 추천`):""}</div>`;
+  if(!G.length){$("#hist").innerHTML=h+`<div class="empty">아직 지난 기록이 없어요. 오늘 추천부터 쌓여요.</div>`;return}
+  histPick=Math.min(histPick,G.length-1);
+  const day=t=>t.split(" ")[0],row=(g,k)=>{const z=sum(g.buy);return `<button type="button" class="hr${k===histPick?" on":""}" data-h="${k}"><span><b>${esc(g.t.length>1?`${day(g.t[g.t.length-1])}~${day(g.t[0])}`:g.t[0])}</b>${g.t.length>1?` <span class="tag">${g.t.length}번 같음</span>`:""}</span><span class="num">${z.n?`${pc1(z.avg)} <span class="muted">${z.up}/${z.n} 오름</span>`:`<span class="muted">${g.buy.length?"아직 다음 거래일 전":"추천 없음"}</span>`}</span></button>`};
+  const g=G[histPick],z=sum(g.buy);
+  h+=`<div class="hs"><div class="card nb"><div class="nh"><b>날짜</b> <span class="cnt">누르면 오른쪽에 나와요</span></div><div class="nl" style="padding:0">${G.map(row).join("")}</div></div>
+<div class="card nb"><div class="nh"><b>${esc(g.t[0])} 추천</b> <span class="cnt">${z.n?`평균 ${sg(z.avg,1)}% · 오른 종목 ${z.up}/${z.n}`:"아직 다음 거래일 전"}</span></div><div class="nl hg">${g.buy.length?g.buy.map(x=>`<div class="sl-row" data-c="${esc(x.code)}"><div class="row"><span><b>${esc(x.name)}</b> <span class="tag">${x.r?esc(strat(x.r).short):"예전 규칙"}</span></span><span class="num">${pc1(x.ret)}</span></div><div class="row" style="margin-top:6px;gap:10px">${pathSVG(x.path)}<span class="muted num" style="font-size:12px;text-align:right">${fmt(x.price,x.market)} → ${fmt(x.now,x.market)}${x.end&&x.end!=="보유 중"?`<br>${esc(x.end)} ${sg(x.end_ret)}%`:""}</span></div></div>`).join(""):`<div class="empty">그날은 추천이 없었어요</div>`}</div></div></div>`;
   $("#hist").innerHTML=h;
+  document.querySelectorAll("#hist .hr").forEach(b=>b.onclick=()=>{const y=$("#hist .nl").scrollTop;histPick=+b.dataset.h;renderHist();$("#hist .nl").scrollTop=y});
+  fitBox();
 }
 
 /* ── 탭: 매매 규칙 6개 ── */
@@ -720,7 +739,7 @@ function showTab(t){const row=document.querySelector(`#subnav button[data-t="${t
   document.querySelectorAll("#nav button").forEach(b=>b.classList.toggle("on",b.dataset.g===g));
   document.querySelectorAll("#subnav>div").forEach(d=>d.hidden=d!==row);
   document.querySelectorAll("#subnav button").forEach(b=>b.classList.toggle("on",b.dataset.t===t));
-  document.querySelectorAll("section").forEach(x=>x.classList.toggle("on",x.id===t))}
+  document.querySelectorAll("section").forEach(x=>x.classList.toggle("on",x.id===t));if(t==="news"||t==="hist"){scrollTo(0,0);fitBox()}}
 function render(){
   $("#gen").textContent=`${D.generated} 갱신`;
   renderToday();renderNews();loadNews();renderBuy();renderMoney();renderPre();renderSell();renderHist();renderFav();renderSec();renderStyle();renderDisc();renderAll();render27();renderRank();renderRules();renderStudy();renderBasic();

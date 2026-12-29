@@ -23,6 +23,12 @@ ECON = ("재정경제", "기획예산", "기획재정", "금융", "산업", "국
 def _get(url, **kw):
     r = _S.get(url, timeout=15, **kw)
     r.raise_for_status()
+    if "charset" not in r.headers.get("Content-Type", "").lower():   # 글자 방식 표시가 없으면 requests 가 서양 글자로 읽어 한글이 깨짐
+        try:
+            r.content.decode("utf-8")
+            r.encoding = "utf-8"
+        except UnicodeDecodeError:
+            r.encoding = "euc-kr"
     return r
 
 
