@@ -3,6 +3,7 @@ import math
 import random
 import re
 import time
+from datetime import datetime, timedelta, timezone
 
 import requests
 
@@ -199,6 +200,19 @@ def foreign_top(market="01", kind="buy", n=10, investor="9000"):
 
 
 # ───────── 데모 데이터 (인터넷 없이 화면 확인용) ─────────
+def _demo_day(k):
+    """오늘에서 k 거래일 (k<=0) 떨어진 날"""
+    w = datetime.now(timezone(timedelta(hours=9))).date()
+    while w.weekday() > 4:
+        w -= timedelta(1)
+    q, r = divmod(-k, 5)
+    w -= timedelta(weeks=q)
+    while r:
+        w -= timedelta(1)
+        r -= w.weekday() < 5
+    return w.strftime("%Y%m%d")
+
+
 def demo_daily(seed, count, start=100.0):
     rnd = random.Random(seed)
     p, bars = start, []
@@ -209,7 +223,7 @@ def demo_daily(seed, count, start=100.0):
         c = o * (1 + drift + rnd.gauss(0, 0.016))
         h = max(o, c) * (1 + abs(rnd.gauss(0, 0.007)))
         l = min(o, c) * (1 - abs(rnd.gauss(0, 0.007)))
-        bars.append({"d": f"D{i:04d}", "o": o, "h": h, "l": l, "c": c, "v": float(rnd.randint(100000, 900000))})
+        bars.append({"d": _demo_day(i - count + 1), "o": o, "h": h, "l": l, "c": c, "v": float(rnd.randint(100000, 900000))})
         p = c
     return bars
 

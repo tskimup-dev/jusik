@@ -19,14 +19,14 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import backtest  # noqa: E402
 import data  # noqa: E402
 import universe  # noqa: E402
 import extra  # noqa: E402
 import news  # noqa: E402
-from analyze import analyze, strategy_catalog  # noqa: E402
+from analyze import analyze, settle, strategy_catalog  # noqa: E402
 from ind import prepare, regime  # noqa: E402
-from strategies import ALL  # noqa: E402
+import rotation  # noqa: E402
+from strategies import BY_KEY, market_ctx  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 KST = timezone(timedelta(hours=9))
@@ -276,40 +276,23 @@ def _pct_rank(vals):
     return lambda v: 0.5 if v is None or not srt else sum(1 for x in srt if x <= v) / len(srt)
 
 
-def pre_board(stocks, sectors, mkt_ok):
-    """곧 신호 후보: 준비 점수 + 유망 섹터 + 발굴 목록 가산 → 상위 40개"""
-    hot = {}
-    for mk in ("KR", "US"):
-        for k, r in enumerate(sectors.get(mk) or []):
-            if k < 5 or r.get("tag") in ("주도", "떠오름"):
-                hot[(mk, r["name"])] = r
+def pre_board(stocks, ctx):
+    """내일 볼 종목: 종가 신호(2위 규칙)의 자리에는 왔고 오늘의 힘만 아직인 종목. 오늘 업종이 함께 오른 것 → 평소 거래대금 큰 순"""
     out = []
     for s in stocks:
         p = s.get("pre")
-        if not p:
+        if not p or any(g["passed"] for g in s["signals"]):
+            s["pre"] = None
             continue
-        kw = s.get("krx_warn")
-        sc, why = p["score"], list(p["why"])
-        if kw:
-            why.append(f"⚠ 거래소 {kw['level']}")
-        r = hot.get((s["market"], s.get("sector")))
-        if r:
-            sc += 1
-            why.append(f"유망 섹터 '{r['name']}'" + (f" ({r['tag']})" if r.get("tag") else ""))
-            if r.get("tag") == "주도" and s["code"] not in r.get("leaders", []):
-                sc += 1
-                why.append("섹터 대장주가 먼저 오름 → 순환매 후보")
-        disc = [t[0] for t in s.get("tags", []) if t[0].startswith(("국내 ", "미국 ")) and "상승률" not in t[0]]
-        if disc:
-            sc += 1
-            why.append("발굴: " + ", ".join(disc[:2]))
-        if not mkt_ok.get(s["market"], True):
-            why.append("시장 점검 '주의' — 작게")
-        p.update(total=sc, why=why)
-        out.append({"code": s["code"], "name": s["name"], "market": s["market"], "sector": s.get("sector"),
-                    "price": s["price"], "kind": (s.get("style") or {}).get("kind"),
-                    "money": (s.get("money") or {}).get("score", 0), **p})
-    out.sort(key=lambda x: (-x["total"], x["gap"]))
+        n = ctx["nsec"].get(s["code"], 0)
+        if n >= 2:
+            p["why"].append(f"오늘 같은 업종 {n}종목이 함께 올라요")
+        if s.get("krx_warn"):
+            p["why"].append(f"⚠ 거래소 {s['krx_warn']['level']}")
+        p["nsec"] = n
+        out.append({"code": s["code"], "name": s["name"], "market": s["market"], "sector": s.get("sector"), "price": s["price"], "chg": s["chg"],
+                    "kind": (s.get("style") or {}).get("kind"), "money": (s.get("money") or {}).get("score", 0), **p})
+    out.sort(key=lambda x: (-(x["nsec"] >= 2), -x["v20"]))
     return out[:40]
 
 
@@ -397,39 +380,49 @@ def load_history(demo, closes, pw=""):
 
 
 def snapshot(stocks, now):
-    def pick(s, score):
-        return {"code": s["code"], "name": s["name"], "market": s["market"], "price": s["price"],
-                "bd": s["chart"]["d"][-1] if s.get("chart") else "", "score": score}
-    b = sorted([s for s in stocks if s.get("combo", {}).get("buy", 0) > 0], key=lambda s: -s["combo"]["buy"])[:10]
-    sl = sorted([s for s in stocks if s.get("combo", {}).get("sell", 0) >= 2], key=lambda s: -s["combo"]["sell"])[:10]
-    return {"day": now.strftime("%Y-%m-%d"), "t": now.strftime("%m/%d %H:%M"),
-            "buy": [pick(s, s["combo"]["buy"]) for s in b], "sell": [pick(s, s["combo"]["sell"]) for s in sl]}
+    """오늘 추천 기록 (통과한 규칙 1~4위의 신호만, 거래대금 큰 순)"""
+    hm = now.hour * 60 + now.minute
+    mid = now.weekday() < 5 and 9 * 60 <= hm < 15 * 60 + 30     # 장중에 만든 것은 종가가 아니라 성적에서 뺌
+    b = sorted([s for s in stocks if (s.get("combo") or {}).get("pass")], key=lambda s: -s["combo"]["buy"])[:20]
+    return {"day": now.strftime("%Y-%m-%d"), "t": now.strftime("%m/%d %H:%M"), "sell": [],
+            "buy": [{"code": s["code"], "name": s["name"], "market": s["market"], "price": s["price"], "bd": s["date"], "score": s["combo"]["buy"],
+                     "r": next(g["key"] for g in s["signals"] if g["passed"]), "mid": mid} for s in b]}
+
+
+def outcome(p, bars):
+    """추천한 날 종가에 샀다면 규칙대로 언제 팔렸는지. bars [(날짜,종가,시가,고가,저가)] 추천일 다음 날부터"""
+    x, e = BY_KEY[p["r"]].exit, p["price"]
+    for n, (d, c, o, h, l) in enumerate(bars, 1):
+        if x.get("morning"):
+            return "다음 날 아침 매도", o, d
+        if l <= e * (1 - x["sl"] / 100):
+            return "손절", min(o, e * (1 - x["sl"] / 100)), d
+        if h >= e * (1 + x["tp"] / 100):
+            return "익절", max(o, e * (1 + x["tp"] / 100)), d
+        if n >= x["hold"]:
+            return f"{x['hold']}일 정리", c, d
+    return "보유 중", None, None
 
 
 def track_history(hist, closes):
-    """지난 추천이 그 뒤 어떻게 움직였는지: 추천가 대비 매일 종가 수익률"""
-    out = []
-    for h in hist[:-1][::-1][:30]:
+    """지난 추천이 그 뒤 어떻게 움직였는지: 추천가 대비 매일 종가 수익률 + 규칙대로 팔았다면"""
+    out, stat = [], {}
+    for h in hist[::-1][:30]:
         day = {"day": h["day"], "t": h["t"], "buy": [], "sell": []}
-        for side in ("buy", "sell"):
-            for p in h[side]:
-                cl = closes.get(p["code"])
-                if not cl or not p.get("price"):
-                    continue
-                path = [round((c / p["price"] - 1) * 100, 2) for d, c in cl if str(d) > str(p.get("bd", ""))][:20]
-                day[side].append({**p, "now": cl[-1][1], "ret": round((cl[-1][1] / p["price"] - 1) * 100, 2), "path": path})
+        for p in h["buy"]:
+            cl = closes.get(p["code"])
+            if not cl or not p.get("price"):
+                continue
+            after = [x for x in cl if str(x[0]) > str(p.get("bd", ""))]
+            q = {**p, "now": cl[-1][1], "ret": round((cl[-1][1] / p["price"] - 1) * 100, 2), "path": [round((x[1] / p["price"] - 1) * 100, 2) for x in after][:20]}
+            if p.get("r") in BY_KEY and BY_KEY[p["r"]].passed:
+                why, px, d = outcome(p, after)
+                q.update(end=why, end_d=d, end_ret=round((px / p["price"] - 1) * 100 - .5, 2) if px else None)
+                if px and not p.get("mid"):
+                    stat.setdefault(p["r"], []).append(q["end_ret"])
+            day["buy"].append(q)
         out.append(day)
-    return out
-
-
-MONEY_MIN = {"공격": 6, "과열": 6, "보통": 6, "방어": 4}
-# 17차(2026-12-15): 시장 단계는 참고용 — 방어여도 신호를 거르지 않고, 돈의 흐름 기준도 단계와 상관없이 하나로
-PHASE_GATE = False
-MONEY_MIN_ALL = 4
-# 18차: 외국인·기관 수급(최대 3점)을 못 받은 날은 만점이 9점→6점이라 같은 비율로 기준도 3점
-MONEY_MIN_NOFLOW = 3
-WEAK_SECTOR_PENALTY = 1   # 18차: 약한 섹터(하위 30%)는 빼지 않고 1점 감점 (근거 검증 전이라 참고 수준)
-OVERSOLD = {"rsi2", "stoch", "bnf", "bbw", "rsimfi"}
+    return out, {k: {"n": len(v), "win": round(100 * sum(x > 0 for x in v) / len(v)), "avg": round(sum(v) / len(v), 2)} for k, v in stat.items()}
 
 
 def money_board(stocks):
@@ -441,80 +434,29 @@ def money_board(stocks):
              "pre": bool(s.get("pre")), "kind": (s.get("style") or {}).get("kind")} for s in L[:60]]
 
 
-def combo_scores(stocks, sectors, mkt_ok, sec_rank=None, phase=None, flow_ok=True):
-    """종목 고르기 순서: ① 시장 단계 ② 섹터 강도 ③ 돈의 흐름 ④ 차트 자리
-    종합 = 돈의 흐름 60% + 차트 등급 40% (0~10), 앞의 문(시장·섹터·돈)을 못 넘으면 매수 후보 아님"""
-    zone = {(r["market"], r["sector"]): r for mk in ("KR", "US") for r in (sec_rank or {}).get(mk, [])}
-    tag = {(mk, r["name"]): r["tag"] for mk in ("KR", "US") for r in sectors.get(mk, [])}
-    GW = {"A": 3, "B": 2, "C": 1}
+def combo_scores(stocks, sec_rank=None, phase=None):
+    """추천 순서 = 통과한 규칙(1~4위) 신호가 난 종목을 오늘 거래대금이 큰 순으로 (순위 시험에서 쓴 방식 그대로).
+    섹터 강도·돈의 흐름 점수·시장 단계는 참고로 적기만 하고 순서나 통과에는 쓰지 않음"""
+    zone = {(r["market"], r["sector"]): r for r in (sec_rank or {}).get("KR", [])}
     for s in stocks:
         m = s["market"]
-        ph_raw = (phase or {}).get(m, "보통")
-        ph = ph_raw if PHASE_GATE else "참고"
-        sigs = s["signals"]
-        if ph == "방어":
-            sigs = [g for g in sigs if g.get("sub") in OVERSOLD]
-        fam = {}
-        for g in sigs:
-            w = GW[g["grade"]] + (0.5 if g.get("fit") == "ok" else 0)
-            fam[g["fam"]] = max(fam.get(g["fam"], 0), w)
-        chart = min(sum(fam.values()) + (2 if s["buy_level"] == "강한 매수" and fam else 0), 10)
+        ok = [g for g in s["signals"] if g["passed"]]
         money = (s.get("money") or {}).get("score", 0)
-        z = zone.get((m, s.get("sector")))
-        why_b, gate, codes = [], [], []
-        b = round(money * 0.6 + chart * 0.4, 1) if fam else 0
-        if fam:
-            why_b.append(f"돈의 흐름 {money}점 × 0.6 + 차트 {chart:g}점 × 0.4")
-        if ph == "방어":
-            gate.append("시장 방어 단계 → 과매도 반등만" if fam else "시장 방어 단계 (과매도 반등 신호 없음)")
-            if not fam:
-                codes.append("phase")
-        elif ph_raw in ("방어", "과열") and not PHASE_GATE:
-            why_b.append(f"참고: 시장 {ph_raw} 단계 (추천엔 영향 없음)")
-        if z and z["zone"] == "하위" and ph != "방어":
-            if b:
-                b -= WEAK_SECTOR_PENALTY; why_b.append(f"약한 섹터 하위 {z['rank']}위 −{WEAK_SECTOR_PENALTY} (빼지는 않음)")
-        elif z and z["zone"] == "상위":
-            b += 1; why_b.append(f"강한 섹터 {z['rank']}위 +1")
-        need = MONEY_MIN[ph] if PHASE_GATE else (MONEY_MIN_ALL if (flow_ok or m != "KR") else MONEY_MIN_NOFLOW)
-        if not flow_ok and m == "KR" and fam:
-            why_b.append(f"외국인·기관 수급 자료 없음 → 돈의 흐름 기준 {need}점")
-        if money < need:
-            gate.append(f"돈의 흐름 {money}점 < {need}점")
-            codes.append("money")
-        if ph == "보통" and b:
-            why_b.append("시장 보통 단계 → 크기 절반")
-        if ph == "과열" and b:
-            why_b.append("시장 과열 → 추격 금지·손절 조금 넓게")
-        rs = s.get("research")
-        if b and rs and rs["up"] > rs["down"]:
-            b += 0.5; why_b.append("증권사 목표가 상향 +0.5")
-        kw = s.get("krx_warn")
-        if kw:  # 거래소 경고·위험도 추천에 포함 (표시만)
-            why_b.append(f"⚠ 거래소 {kw['level']} — 변동성·거래 제한 주의")
-        vs = s["virt"]["score"]
-        if vs >= 2 and b:
-            b -= vs / 2; why_b.append(f"매도 규칙 {vs:g}점 겹침 −{vs / 2:g}")
-        ok = bool(fam) and b > 0 and money >= need
-        why_s = []
-        sc = s["virt"]["score"]
-        if sc:
-            why_s.append(f"매도 규칙 {len([i for i in s['virt']['items'] if i['hit']])}개 {sc:g}점")
-            if not s.get("above200"):
-                sc += 0.5; why_s.append("200일선 아래 +0.5")
-            t = tag.get((m, s.get("sector")))
-            if t == "약세":
-                sc += 1; why_s.append("약세 섹터 +1")
-            if fam:
-                sc -= len(fam); why_s.append(f"매수 신호 {len(fam)}개와 충돌 −{len(fam)}")
-            if s.get("krx_warn") and s["krx_warn"]["level"] != "투자주의":
-                sc += 1; why_s.append(f"거래소 {s['krx_warn']['level']} +1")
-        s["combo"] = {"buy": round(max(b, 0), 1), "sell": round(sc, 1), "why_b": why_b, "why_s": why_s,
-                      "pass": ok, "gate": gate, "codes": codes, "money": money, "need": need, "chart": chart, "phase": ph_raw}
-
-
-LEADERS = {}  # 오늘 업종 대장 {코드: (같은 업종 +5% 종목 수, 업종)}
-LEAD_DAY = time.strftime("%Y%m%d", time.gmtime(time.time() + 9 * 3600))
+        rk = s.get("val_rank")
+        why = []
+        if ok:
+            why.append(f"거래대금 {rk + 1}위" if rk is not None else "거래대금 순위 모름")
+            why.append(f"같은 업종 {s.get('nsec', 0)}종목 동반 상승")
+            if len(ok) > 1:
+                why.append("함께 맞은 규칙: " + ", ".join(g["short"] for g in ok[1:]))
+            z = zone.get((m, s.get("sector")))
+            if z:
+                why.append(f"참고: 업종 강도 {z['rank']}위 ({z['zone']})")
+            why.append(f"참고: 돈의 흐름 {money}점")
+            if s.get("krx_warn"):
+                why.append(f"⚠ 거래소 {s['krx_warn']['level']} — 거래 제한·급변동 주의")
+        s["combo"] = {"buy": round(max(.1, 10 - (rk if rk is not None else 99) / 10), 1) if ok else 0, "sell": 0, "why_b": why, "why_s": [], "pass": bool(ok), "gate": [], "codes": [],
+                      "money": money, "need": 0, "chart": 0, "phase": (phase or {}).get(m, "보통")}
 
 
 def slim(s):
@@ -523,7 +465,7 @@ def slim(s):
         return s
     v = s.get("virt") or {}
     out = {k: s[k] for k in ("code", "name", "market", "date", "price", "chg", "regime", "above200", "atr", "adr", "signals", "buy_level",
-                             "pre", "tier", "light", "source", "tags", "consensus", "sector", "industry", "money", "combo", "fs", "data_bad")
+                             "pre", "tier", "light", "val_rank", "nsec", "source", "tags", "consensus", "sector", "industry", "money", "combo", "fs", "data_bad")
            if k in s}
     out["virt"] = {"score": v.get("score", 0), "level": v.get("level", ""),
                    "items": [{"rule": i.get("rule"), "hit": True} for i in v.get("items", []) if i.get("hit")][:6]}
@@ -587,6 +529,25 @@ class Prefetch:
         self.ex.shutdown(wait=False, cancel_futures=True)
 
 
+def load_json(name):
+    try:
+        return json.loads((ROOT / name).read_text(encoding="utf-8"))
+    except Exception as e:  # noqa: BLE001
+        print(f"[자료] {name} 못 읽음: {type(e).__name__}")
+        return None
+
+
+def load_lab():
+    """규칙 순위 시험 결과에서 화면에 쓸 것만"""
+    d = load_json("lab/rank_result.json")
+    if not d:
+        return None
+    slim_ = lambda x: {k: x.get(k) for k in ("n", "win", "avg", "total", "mdd", "month_avg", "month_pos", "month_worst", "sharpe")}  # noqa: E731
+    keep = {k: v for k, v in d.items() if k not in ("table", "folds", "errors")}
+    keep["table"] = [{**{k: x.get(k) for k in ("key", "name", "src", "new", "score", "신호")}, "all": slim_(x["all"]), "a": slim_(x["앞"]), "b": slim_(x["뒤"]), "y": slim_(x["최근1년"])} for x in d["table"]]
+    return keep
+
+
 T0 = time.time()
 
 
@@ -606,8 +567,7 @@ def main():
         pf["account"] = {**(pf.get("account") or {}), "krw": 50_000_000, "usd": (pf.get("account") or {}).get("usd") or 35_000}
     pf.setdefault("max_position_amt", {"krw": 5_000_000, "usd": 3_500})  # 종목당 최대 500만원
     st = pf.get("settings", {})
-    bt_days = int(st.get("backtest_days", 750))
-    count = bt_days + 260
+    count = 420  # 1년 최고가·200일선·최근 5분기 업종 표에 필요한 만큼만 (긴 기간 시험은 rank_lab 이 따로 함)
     errors = []
 
     indices, mkt_ok = market_overview(demo, count, errors)
@@ -676,10 +636,8 @@ def main():
                 sec_map.setdefault(code, v)
         except Exception as e:  # noqa: BLE001
             print(f"[섹터] 국내 업종 실패: {e}")
-        LEADERS.update(universe.leaders_today())
-        print(f"[주도주] 오늘 업종 대장 {len(LEADERS)}개: " + ", ".join(f"{v[1]}({v[0]})" for v in list(LEADERS.values())[:8]))
     else:
-        demo_secs = ["반도체", "자동차", "바이오", "2차전지", "금융"]
+        demo_secs = ["반도체와반도체장비", "자동차", "제약", "전기제품", "은행"]
         for k, it in enumerate(items + [x for lst in idx_groups.values() for x in lst]):
             sec_map.setdefault(it["code"], (demo_secs[k % 5] if it.get("market", "KR") == "KR" else ["정보기술", "헬스케어", "금융"][k % 3],
                                             "Semiconductors" if k % 2 else "Software"))
@@ -704,11 +662,10 @@ def main():
     pre = None if demo else Prefetch(items, fetch_one, want=lambda x: not (x.get("_u") and x.get("market", "KR") == "US"))
     n_light = 0
 
-    stocks, bt_all = [], {s.key: [] for s in ALL}
+    stocks = []
+    today, pieces = {}, {}  # 전 종목의 오늘 거래대금·등락률(순위용), 업종 돈의 이동 재료
     mkt_only = []  # 미국 지수 구성 종목: 섹터 강도용 재료 (사이트에 종목으로는 안 나옴)
     closes = {}  # 추천 기록 추적용: 종목별 최근 40일 종가
-    sim = {"trades": {}, "px": {}}
-    why_codes = {}
     n_scan = n_scan_kept = 0
     pools = {"KR": {"rs": [], "val": []}, "US": {"rs": [], "val": []}}
     for n, it in enumerate(items):
@@ -737,8 +694,10 @@ def main():
                 mkt_only.append({"code": it["code"], "market": mkt, "sector": sc[0] if sc else "미분류", "industry": sc[1] if sc else "",
                                  "fs": r0["fs"], "signals": r0["signals"], "buy_level": r0["buy_level"], "mraw": money_raw(B)})
                 continue
-            if mkt == "KR" and it["code"] in LEADERS and bars[-1]["d"] == LEAD_DAY:
-                B["lead"] = {len(bars) - 1: LEADERS[it["code"]][0]}  # 오늘 업종 대장 (주도주 단타 규칙용)
+            if mkt == "KR":
+                x1, x0 = bars[-1], bars[-2]
+                today[it["code"]] = (str(x1["d"]), x1["c"] * x1["v"], x1["c"] / x0["c"] - 1 if x0["c"] else 0)
+                pieces[it["code"]] = rotation.piece(bars)
             mr = money_raw(B)
             if rs_value(mr) is not None:
                 pools[mkt]["rs"].append(rs_value(mr))
@@ -750,10 +709,8 @@ def main():
             res = analyze(it, B, pf, None, mkt_ok.get(mkt, True), tg) if light else None
             if scan:
                 n_scan += 1
-                closes[it["code"]] = [(b["d"], round(b["c"], 4)) for b in B["bars"][-40:]]  # 예전 추천 종목은 빠져도 성과 추적
-                good = [g for g in res["signals"] if g["grade"] in ("A", "B")]
-                pre_ok = res.get("pre") and res["pre"]["score"] >= 4
-                if not good and len({g["fam"] for g in res["signals"]}) < 2 and not pre_ok and not strong:
+                closes[it["code"]] = [tuple(b[k] for k in "dcohl") for b in B["bars"][-40:]]  # 예전 추천 종목은 빠져도 성과 추적
+                if not res["signals"] and not res["maybe"] and not res.get("pre") and not strong:
                     # 18차: 코스피·코스닥 보통주는 빠짐없이 조회되게 가볍게 저장 (차트·백테스트·수급 상세는 생략해 용량 절약)
                     sc = sec_map.get(it["code"])
                     res.update(tier="s", light=True, mraw=mr, source=src, tags=tags.get(it["code"], []), fund=fund,
@@ -763,7 +720,7 @@ def main():
                     n_light += 1
                     continue
                 n_scan_kept += 1
-            if mkt == "KR" and (not light or res["signals"] or strong):
+            if mkt == "KR" and (not light or res["signals"] or res["maybe"] or strong):
                 try:
                     flow = data.demo_flow(n) if demo else data.kr_flow(it["code"], 20)
                 except Exception as e:  # noqa: BLE001
@@ -789,7 +746,7 @@ def main():
             elif demo:
                 res["consensus"] = {"target": round(res["price"] * 1.18, 2), "opinion": "매수"}
             # 신호·핵심 종목: 재무 요약(연간·분기)과 종목 뉴스도 (단타·스윙 재료 확인용)
-            if mkt == "KR" and (not light or res["signals"] or strong):
+            if mkt == "KR" and (not light or res["signals"] or res["maybe"] or strong):
                 if demo:
                     res["fin"], res["snews"] = demo_fin(), [{"t": f"데모: {res['name']} 관련 소식", "o": "데모일보", "dt": "2026-12-17 09:00", "u": "https://example.com"}]
                 else:
@@ -805,7 +762,7 @@ def main():
                     res["fin"] = {"y": y, "q": q} if (y or q) else None
                     res["snews"] = _r(sn, [])
             # 공시: 핵심 종목과 신호가 난 종목만
-            if not demo and (not light or res["signals"] or res["virt"]["level"]):
+            if not demo and (not light or res["signals"] or res["maybe"]):
                 try:
                     if mkt == "US":
                         res["filings"] = data.sec_filings(it["code"])
@@ -814,27 +771,12 @@ def main():
                 except Exception as e:  # noqa: BLE001
                     print(f"공시 실패 {it.get('name')}: {type(e).__name__}")
                 if res.get("filings") and res["filings"].get("warn"):
-                    for g in res["signals"]:
+                    for g in res["signals"] + res["maybe"]:
                         g["reasons"].append("⚠ " + res["filings"]["warn"])
-            cost = st.get("cost_pct_kr", 0.25) if mkt == "KR" else st.get("cost_pct_us", 0.1)
             res["backtest"] = {}
-            for s in ALL:
-                trs = backtest.run(B, s, cost)
-                for t in trs:
-                    t["name"] = res["name"]
-                bt_all[s.key] += trs
-                res["backtest"][s.key] = {"stats": backtest.stats(trs), "trades": [] if light else trs[-12:]}
-                if trs:
-                    sim["trades"].setdefault(it["code"], {})[s.key] = [
-                        [t["in"], t["out"], t["R"], t["ret"], t["days"], why_codes.setdefault(t["why"], len(why_codes))]
-                        for t in trs]
-            cc = B["c"]
-            lb = len(cc) - 1
-            sim["px"][it["code"]] = {"d": [B["bars"][max(0, lb - k)]["d"] for k in (bt_days, 500, 250, 0)],
-                                     "c": [round(cc[max(0, lb - k)], 4) for k in (bt_days, 500, 250, 0)]}
-            if light and not res["signals"] and not res["virt"]["level"] and not res.get("pre"):
+            if light and not res["signals"] and not res["maybe"] and not res.get("pre") and not strong:
                 res["chart"] = None  # 용량 절약: 신호 없는 지수 종목은 차트 생략
-            closes[it["code"]] = [(b["d"], round(b["c"], 4)) for b in B["bars"][-40:]]
+            closes[it["code"]] = [tuple(b[k] for k in "dcohl") for b in B["bars"][-40:]]
             stocks.append(res)
         except Exception as e:  # noqa: BLE001
             if "상장 기간" in str(e) or light:
@@ -852,17 +794,15 @@ def main():
     lap(f"종목 분석 {len(items)}개 끝")
     if n_scan:
         print(f"[전체] 훑은 종목 {n_scan}개: 신호 있는 {n_scan_kept}개 자세히 + 나머지 {n_light}개 가볍게 저장")
-    summary = {}
-    for s in ALL:
-        trs = bt_all[s.key]
-        summary[s.key] = {
-            "all": backtest.stats(trs),
-            "up": backtest.stats([t for t in trs if t["regime"] == "상승"]),
-            "side": backtest.stats([t for t in trs if t["regime"] == "횡보"]),
-            "down": backtest.stats([t for t in trs if t["regime"] == "하락"]),
-            "a200": backtest.stats([t for t in trs if t["above200"]]),
-            "b200": backtest.stats([t for t in trs if not t["above200"]]),
-        }
+    # 시장 전체를 봐야 아는 조건(거래대금 순위·업종 동반 상승)으로 신호 확정
+    sec_of = {k: v[0] for k, v in sec_map.items()}
+    ctx = market_ctx(today, sec_of)
+    for x in stocks:
+        settle(x, ctx)
+    print("[규칙] 오늘 신호: " + ", ".join(f"{BY_KEY[k].short} {sum(any(g['key'] == k for g in x['signals']) for x in stocks)}개" for k in BY_KEY))
+    rot = rotation.table(pieces, sec_of)
+    led = rotation.leaders(pieces, sec_of, {x['code']: x['name'] for x in stocks})
+    lab = load_lab()
 
     fx = fnet or foreign(demo, errors)
     if not fx:
@@ -922,18 +862,18 @@ def main():
     phase = market_phase()
     flow_ok = any(st.get("flow") and st["flow"].get("days") for st in stocks if st["market"] == "KR")
     if not flow_ok:
-        print("[수급] 외국인·기관 수급을 한 종목도 못 받음 → 돈의 흐름 기준 3점 (만점 9→6점에 맞춤)")
-    combo_scores(stocks, sectors, mkt_ok, sec_rank, phase, flow_ok)
-    pre_list = pre_board(stocks, sectors, mkt_ok)
+        print("[수급] 외국인·기관 수급을 한 종목도 못 받음 → 돈의 흐름 점수는 6점 만점")
+    combo_scores(stocks, sec_rank, phase)
+    pre_list = pre_board(stocks, ctx)
     hist = load_history(demo, closes, pw)
     snap = snapshot(stocks, now)
     hist = [h for h in hist if h["day"] != snap["day"]] + [snap]
     hist = hist[-90:]
-    track = track_history(hist, closes)
+    track, live_stat = track_history(hist, closes)
     payload = {
         "generated": now.strftime("%Y-%m-%d %H:%M KST"), "news": news_now, "build_min": max(1, round((time.time() - T0) / 60)), "demo": demo, "live": live,
         "account": pf.get("account", {}), "risk_pct": pf.get("risk_pct", {}),
-        "max_position_pct": pf.get("max_position_pct", 30), "bt_days": bt_days,
+        "max_position_pct": pf.get("max_position_pct", 30),
         "indices": indices, "market_ok": mkt_ok, "foreign": fx, "phase": phase, "sector_rank": sec_rank,
         "money_top": money_board(stocks),
         "stocks": [x for x in stocks if not x.get("light")],
@@ -941,22 +881,18 @@ def main():
         "sectors": sectors, "pre": pre_list,
         "discover": {**{c: {"label": universe.CATS[c], "items": v} for c, v in disc.items()},
                      **{"idx_" + g: {"label": g + (" (시총 상위 근사)" if g in ("코스피200", "코스닥150") else ""), "items": v}
-                        for g, v in idx_groups.items()}}, "bt_summary": summary, "track": track, "macro": mac, "acct_assumed": acct_assumed, "max_position_amt": pf.get("max_position_amt"), "catalog": strategy_catalog(), "errors": errors,
+                        for g, v in idx_groups.items()}}, "bt_summary": {}, "track": track, "live_stat": live_stat, "lab": lab, "rotation": rot, "leaders": led, "hot": ctx["hot"], "day": ctx["day"],
+        "tally": rotation.tally(news_now), "outlook": load_json("content/outlook.json"), "insights": load_json("content/insights.json"), "macro": mac, "acct_assumed": acct_assumed, "max_position_amt": pf.get("max_position_amt"), "catalog": strategy_catalog(), "errors": errors,
     }
     raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
     enc = encrypt(gzip.compress(raw), pw)
-    sim["why"] = {v: k for k, v in why_codes.items()}
-    simraw = json.dumps(sim, ensure_ascii=False, separators=(",", ":")).encode()
-    sim_enc = encrypt(gzip.compress(simraw), pw)
     tpl = (ROOT / "template" / "index.html").read_text(encoding="utf-8")
     html = tpl.replace("/*__ENC__*/null", json.dumps(enc))
     out = ROOT / "site"
     out.mkdir(exist_ok=True)
     (out / "index.html").write_text(html, encoding="utf-8")
-    (out / "bt.json").write_text(json.dumps(sim_enc), encoding="utf-8")
     (out / "hist.json").write_text(json.dumps(encrypt(gzip.compress(json.dumps(hist, ensure_ascii=False).encode()), pw)), encoding="utf-8")
     print(f"추천 기록: {len(hist)}일치 (오늘 매수 {len(snap['buy'])} · 매도 {len(snap['sell'])}), 추적 {len(track)}일")
-    print(f"시뮬레이션 데이터: 원본 {len(simraw) // 1024}KB → site/bt.json")
     (out / ".nojekyll").write_text("")
     (out / "robots.txt").write_text("User-agent: *\nDisallow: /\n")
     print(f"공시: {sum(1 for x in stocks if x.get('filings'))}개 종목 (DART 키 {'있음' if os.environ.get('DART_API_KEY') else '없음 → 국내 공시 생략'})")

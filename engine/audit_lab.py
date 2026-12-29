@@ -16,7 +16,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import backtest  # noqa: E402
 import data  # noqa: E402
-import strategies as S  # noqa: E402
+import lab_rules as S  # noqa: E402
 import universe  # noqa: E402
 from ind import prepare  # noqa: E402
 

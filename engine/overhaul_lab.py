@@ -18,7 +18,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).parent))
 import backtest  # noqa: E402
 import data  # noqa: E402
-import strategies as S  # noqa: E402
+import lab_rules as S  # noqa: E402
 from audit_lab import pool  # noqa: E402
 from ind import prepare  # noqa: E402
 

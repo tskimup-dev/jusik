@@ -17,7 +17,7 @@ import data  # noqa: E402
 import universe  # noqa: E402
 from analyze import analyze  # noqa: E402
 from ind import prepare  # noqa: E402
-from strategies import ALL  # noqa: E402
+from lab_rules import ALL  # noqa: E402
 
 COUNT = 750 + 260
 OUT = Path(__file__).resolve().parent.parent / "lab" / "speed_result.json"
