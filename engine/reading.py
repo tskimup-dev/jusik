@@ -142,11 +142,11 @@ def trend(B, i, L):
 def levels(B, i, L):
     c, out, s = B["c"][i], [], 0
     top = max(B["h"][max(0, i - 251):i + 1])
+    if c >= top * .97:
+        out.append("1년 최고가 바로 근처라 위에 물린 사람이 적어요")
+        s = 1
     if L["res"]:
         out.append(f"위쪽 저항 {L['res']['p']:,.0f}원 ({(L['res']['p'] / c - 1) * 100:+.1f}%, 꼭짓점 {L['res']['n']}개)")
-    elif c >= top * .97:
-        out.append("위에 막는 가격대가 없는 1년 최고가 근처예요")
-        s = 1
     if L["sup"]:
         out.append(f"아래쪽 지지 {L['sup']['p']:,.0f}원 ({(L['sup']['p'] / c - 1) * 100:+.1f}%, 꼭짓점 {L['sup']['n']}개)")
     if not out:
