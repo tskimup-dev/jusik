@@ -1,5 +1,6 @@
-"""종목별 투자자 동향을 과거 날짜로도 받을 수 있는지 확인 (날짜와 개수만 남김, 종목 이름 없음)"""
+"""배당·권리락 정보를 무료로 받을 수 있는 곳 확인 (항목 이름과 개수만 남김)"""
 import json
+import re
 import sys
 import time
 from pathlib import Path
@@ -9,16 +10,45 @@ sys.path.insert(0, str(root / "engine"))
 import data  # noqa: E402
 
 out = {"at": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())}
-for code in ("005930", "042700"):
-    for q in ("pageSize=20", "pageSize=60", "pageSize=20&bizdate=20230602", "pageSize=60&bizdate=20230602", "pageSize=60&bizdate=20220104", "pageSize=20&page=5"):
-        t0 = time.time()
+
+
+def walk(o, hits, path=""):
+    if isinstance(o, dict):
+        t = json.dumps(o, ensure_ascii=False)
+        if len(t) < 400 and re.search("배당|dividend|권리락|무상증자", t, re.I):
+            hits.append(path + " " + t[:260])
+            return
+        for k, v in o.items():
+            walk(v, hits, path + "/" + str(k))
+    elif isinstance(o, list):
+        for i, v in enumerate(o[:60]):
+            walk(v, hits, f"{path}[{i}]")
+
+
+for name, u in {"종합": "https://m.stock.naver.com/api/stock/005930/integration", "기본": "https://m.stock.naver.com/api/stock/005930/basic", "연간": "https://m.stock.naver.com/api/stock/005930/finance/annual",
+                "공시": "https://m.stock.naver.com/api/stock/005930/disclosure?page=1&pageSize=50", "공시2": "https://m.stock.naver.com/api/news/disclosure/005930?pageSize=50&page=1", "배당": "https://m.stock.naver.com/api/stock/005930/dividend",
+                "배당표": "https://finance.naver.com/sise/dividend_list.naver", "공시PC": "https://finance.naver.com/item/news_notice.naver?code=005930&page=1",
+                "KIND": "https://kind.krx.co.kr/disclosure/todaydisclosure.do?method=searchTodayDisclosureMain", "배당락일정": "https://finance.naver.com/sise/sise_dividend.naver"}.items():
+    t0 = time.time()
+    try:
+        r = data._get(u)
+        x = {"초": round(time.time() - t0, 2), "길이": len(r.text)}
         try:
-            r = data._get(f"https://m.stock.naver.com/api/stock/{code}/trend?{q}")
             js = r.json()
-            L = js if isinstance(js, list) else js.get("items") or []
-            out[f"{code[-2:]} {q}"] = {"개수": len(L), "처음": L[0].get("bizdate") if L else None, "끝": L[-1].get("bizdate") if L else None, "초": round(time.time() - t0, 2),
-                                       "외인": bool(L and L[0].get("foreignerPureBuyQuant")), "기관": bool(L and L[0].get("organPureBuyQuant")), "개인": bool(L and L[0].get("individualPureBuyQuant"))}
-        except Exception as e:  # noqa: BLE001
-            out[f"{code[-2:]} {q}"] = type(e).__name__
+            hits = []
+            walk(js, hits)
+            x["배당 관련"] = hits[:6]
+            x["모양"] = [type(js).__name__, len(js), list(js)[:14] if isinstance(js, dict) else (list(js[0]) if js and isinstance(js[0], dict) else None)]
+            if name.startswith("공시"):
+                L = js if isinstance(js, list) else next((v for v in js.values() if isinstance(v, list)), [])
+                x["제목"] = [[str(z.get("title"))[:60], z.get("datetime") or z.get("date")] for z in L[:8] if isinstance(z, dict)]
+        except ValueError:
+            r.encoding = "euc-kr" if "euc-kr" in r.text[:600].lower() else r.encoding
+            txt = re.sub(r"\s+", " ", re.sub("<[^>]+>", " ", r.text))
+            i = txt.find("배당")
+            x["글"] = txt[max(0, i - 40):i + 500] if i >= 0 else txt[:200]
+        out[name] = x
+    except Exception as e:  # noqa: BLE001
+        out[name] = str(type(e).__name__) + " " + str(e)[:90]
 (root / "lab/top_result.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
-print(json.dumps(out, ensure_ascii=False, indent=1))
+print(json.dumps(out, ensure_ascii=False, indent=1)[:3000])
