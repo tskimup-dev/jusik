@@ -5,18 +5,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
-<title>매매 대시보드</title>
+<title>UP_JUSIK</title>
 <link rel="icon" href="data:,">
 <style>
 :root{
   --bg:#f6f7f9;--panel:#fff;--ink:#14171c;--sub:#5d6673;--line:#e3e6eb;--soft:#eef1f4;
   --up:#d6303b;--down:#1f63d6;--warn:#c77700;--ok:#1d8a4c;--accent:#3b4cca;
   --A:#1d8a4c;--B:#c77700;--C:#7a8291;
+  --head:#0b5d4b;
   --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
 }
 @media (prefers-color-scheme:dark){:root{
   --bg:#0f1216;--panel:#171b21;--ink:#e9edf2;--sub:#98a2b0;--line:#272d36;--soft:#1e232b;
-  --up:#ff5b63;--down:#5b9bff;--warn:#f0a43a;--ok:#41c07a;--accent:#8c98ff;--C:#8a93a1}}
+  --up:#ff5b63;--down:#5b9bff;--warn:#f0a43a;--ok:#41c07a;--accent:#8c98ff;--C:#8a93a1;--head:#0a4538}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;-webkit-font-smoothing:antialiased}
 .num{font-family:var(--mono);font-variant-numeric:tabular-nums}
@@ -48,8 +49,15 @@ nav button.on{color:var(--ink);border-color:var(--ink)}
 nav button{flex:1 0 auto;max-width:170px;font-size:15px}
 .subnav{padding:8px 0;border-bottom:1px solid var(--line)}.subnav>div{display:flex;gap:6px;flex-wrap:wrap}.subnav>div[hidden]{display:none}
 .subnav button{border:1px solid var(--line);background:var(--panel);color:var(--sub);border-radius:99px;padding:6px 14px;font-weight:600;font-size:13px;white-space:nowrap}
-.subnav button.on{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.subnav button.on{background:var(--head);color:#fff;border-color:var(--head)}
 nav button:focus-visible,.subnav button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+/* 위쪽 색 띠: 화면 끝까지 (box-shadow 를 옆으로만 보이게 잘라서, 가로 스크롤이 생기지 않음) */
+header{background:var(--head);color:#fff;box-shadow:0 0 0 100vmax var(--head);clip-path:inset(0 -100vmax)}
+header .top{align-items:center}header .top h1{font-size:19px;letter-spacing:.4px}header .top .gen{color:#ffffffd0}
+header .top .ubtn{border-color:#ffffff80;background:#ffffff1f;font-weight:600}header .top .ubtn:hover{background:#ffffff38}
+header nav{border-bottom:0}header nav button{color:#ffffffc9}header nav button.on{color:#fff;border-color:#fff}header nav button:focus-visible,header .ubtn:focus-visible{outline-color:#fff}
+header .subnav{background:var(--bg);box-shadow:0 0 0 100vmax var(--bg);clip-path:inset(0 -100vmax)}
+header .upd-box{background:var(--panel);color:var(--ink);border-color:transparent}
 section{display:none;padding-top:16px}section.on{display:block}
 h2{font-size:15px;margin:22px 0 10px;display:flex;align-items:center;gap:8px}
 h2 .cnt{font-size:12px;color:var(--sub);font-weight:500}
@@ -107,7 +115,7 @@ table.mini{width:100%;margin-top:6px;font-size:13px}table.mini td:first-child{wh
 .top-ok{border:2px solid #16a34a33;border-radius:14px;padding:12px 14px;margin:10px 0 6px;background:color-mix(in srgb,#16a34a 5%,transparent)}
 .hd .card{padding:14px 16px}.todo{margin:8px 0 10px;padding:8px 10px;border-radius:10px;background:var(--soft);font-weight:700;line-height:1.5;font-size:14px}
 .hdl{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:6px 10px;font-size:13px}.hdl span{display:block;color:var(--sub);font-size:11px;font-family:inherit}.hdl small{display:block;color:var(--sub);font-size:11px}
-.sl-list{display:flex;flex-direction:column;gap:8px}.sl-row{background:var(--card,#fff);border:1px solid var(--line);border-radius:12px;padding:10px 12px;cursor:pointer}
+.sl-list{display:flex;flex-direction:column;gap:8px}.sl-row{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;cursor:pointer}
 .sl-row .row{flex-wrap:wrap;gap:4px 10px}.rules-chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.rules-chips .tag{margin:0;font-size:12.5px;padding:3px 9px;line-height:1.4;white-space:normal}
 .sl-row .act{font-size:12.5px;color:var(--sub);line-height:1.5}.sl-row .act b{color:var(--ink);margin-right:6px}
 .top-combo{border:2px solid #f59e0b55;border-radius:14px;padding:12px 14px;margin:10px 0;background:#fef3c722;display:flex;flex-direction:column;gap:8px}
@@ -152,7 +160,7 @@ table.wrap td.tx{white-space:normal;text-align:left;min-width:240px}
 <body>
 <div id="login">
   <form id="lf" autocomplete="on">
-    <h1>매매 대시보드</h1>
+    <h1>UP_JUSIK</h1>
     <p>비밀번호를 입력하면 이 기기 안에서만 내용을 복호화합니다.</p>
     <input type="text" name="username" value="me" autocomplete="username" hidden>
     <input id="pw" type="password" autocomplete="current-password" placeholder="비밀번호" autofocus>
@@ -164,7 +172,7 @@ table.wrap td.tx{white-space:normal;text-align:left;min-width:240px}
 
 <div id="app">
   <header>
-    <div class="top"><h1>매매 대시보드</h1><span class="topr"><span class="gen" id="gen"></span><button type="button" class="ubtn" id="updBtn">⟳ 업데이트</button></span></div>
+    <div class="top"><h1>UP_JUSIK</h1><span class="topr"><span class="gen" id="gen"></span><button type="button" class="ubtn" id="updBtn">⟳ 업데이트</button></span></div>
     <div id="updBox" class="upd-box" hidden>
       <div id="updMsg"></div>
       <div id="updTok" hidden>
