@@ -147,7 +147,7 @@ details.mem{border-top:1px solid var(--line);padding:8px 0}details.mem summary{c
 .seg button{border:1px solid var(--line);background:var(--panel);color:var(--sub);border-radius:99px;padding:4px 12px;font-size:12px}
 .seg button.on{color:var(--ink);border-color:var(--ink)}
 .phase-row{display:flex;gap:8px;margin:0 0 10px}.phase{padding:4px 12px;border-radius:99px;font-weight:700;font-size:13px}.ph-공격{background:#e3f7ec;color:#00875a}.ph-과열{background:#fff1e6;color:#d9622b}.ph-보통{background:#eef2f6;color:#4e5968}.ph-방어{background:#fde8ea;color:#d22030}
-.pv{font-weight:700}.split{display:grid;gap:0 18px;grid-template-columns:repeat(auto-fit,minmax(min(100%,560px),1fr));align-items:start}.split>div{min-width:0}
+.pv{font-weight:700}.split{display:grid;gap:0 18px;grid-template-columns:repeat(auto-fit,minmax(min(100%,560px),1fr));align-items:start}.split>div{min-width:0}.g4{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr))}.two2{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr))}.sc{margin:0;padding:12px 14px}.su{position:relative;display:flex;justify-content:space-between;gap:8px;align-items:baseline;padding:7px 6px;border-top:1px solid var(--line);font-size:13.5px;cursor:pointer}.su:first-of-type{margin-top:8px}.su>i{position:absolute;left:0;top:3px;bottom:3px;border-radius:5px;opacity:.1}.su>i.u{background:var(--up)}.su>i.d{background:var(--down)}.su>span{position:relative;min-width:0}.su>span:first-of-type{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.su>span:last-child{white-space:nowrap;font-weight:700}.su .muted{font-size:12px}.su small{font-weight:500;color:var(--sub)}.sumline{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;margin:2px 0 10px;font-size:14px}
 .grid.g3{grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr))}table.wrap th:nth-child(2){text-align:left}
 .grid.g5{grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr))}
 .ls{display:grid;grid-template-columns:minmax(120px,190px) 1fr;gap:4px 10px;padding:7px 0;border-top:1px solid var(--line);margin-top:7px}.ls .pick{margin-top:0;white-space:normal}
@@ -195,7 +195,7 @@ table.wrap td.tx{white-space:normal;text-align:left;min-width:240px}
     <div class="subnav" id="subnav">
       <div data-sg="0" hidden><button data-t="today">오늘 요약</button><button data-t="news">뉴스·발표</button></div>
       <div data-sg="1" hidden><button data-t="buy">오늘의 추천</button><button data-t="pre">내일 볼 종목</button><button data-t="sell">파는 때</button><button data-t="hist">추천 기록</button></div>
-      <div data-sg="2" hidden><button data-t="money">주도 업종·돈의 이동</button><button data-t="sec">업종 순위</button><button data-t="y27">2027 흐름</button></div>
+      <div data-sg="2" hidden><button data-t="supply">수급 (외국인·기관)</button><button data-t="money">주도 업종·돈의 이동</button><button data-t="sec">업종 순위</button><button data-t="y27">2027 흐름</button></div>
       <div data-sg="3" hidden><button data-t="fav">즐겨찾기</button><button data-t="all">전체 종목</button><button data-t="disc">발굴</button><button data-t="k_dan">단타형</button><button data-t="k_swing">스윙형</button></div>
       <div data-sg="4" hidden><button data-t="rules">매매 규칙 6개</button><button data-t="rank">시험 순위</button><button data-t="study">인사이트·영상</button><button data-t="basic">차트 기초</button></div>
     </div>
@@ -217,6 +217,7 @@ table.wrap td.tx{white-space:normal;text-align:left;min-width:240px}
   <section id="y27"></section>
   <section id="study"></section>
   <section id="basic"></section>
+  <section id="supply"></section>
   <section id="rules"></section>
   <div class="foot" id="foot"></div>
 </div>
@@ -504,12 +505,28 @@ function closeDetail(){$("#detail").style.display="none";document.body.style.ove
 document.addEventListener("keydown",e=>{if(e.key==="Escape")closeDetail()});
 
 /* ── 탭: 시장·수급 ── */
-function flowTables(){
-  let h="";
-  for(const[mk,v] of Object.entries(D.foreign||{})){
-    const amt=a=>a==null?"":Math.abs(a)>=100?`${Math.round(a/100).toLocaleString()}억`:`${Math.round(a).toLocaleString()}백만`;
-    h+=`<h2>외국인 ${esc(mk)} <span class="cnt">${mk==="내 점검 목록"?"점검 종목 기준 당일 순매수·순매도":"당일 순매수·순매도 상위"}</span></h2><div class="grid"><div class="tw"><table><thead><tr><th>순매수</th><th>금액</th></tr></thead><tbody>${v.buy.map((r,i)=>`<tr><td>${i+1}. ${esc(r[0])}</td><td class="num up">${amt(r[2])}</td></tr>`).join("")}</tbody></table></div><div class="tw"><table><thead><tr><th>순매도</th><th>금액</th></tr></thead><tbody>${v.sell.map((r,i)=>`<tr><td>${i+1}. ${esc(r[0])}</td><td class="num down">${amt(r[2])}</td></tr>`).join("")}</tbody></table></div></div>`}
-  return h?`<details style="margin-top:18px"><summary><b>외국인 순매수·순매도</b> <span class="muted">(예전 '시장·수급' 메뉴 내용)</span></summary>${h}</details>`:"";
+/* 수급: 외국인·기관이 어디를 사고파는지 (보통주 전체) */
+const won8=v=>{const a=Math.abs(v);return (v>0?"+":v<0?"−":"")+(a>=10000?(a/10000).toFixed(1)+"조":Math.round(a).toLocaleString()+"억")};
+const wc=v=>`<span class="${v>0?"up":v<0?"down":""}">${won8(v)}</span>`;
+function supList(L,n){if(!L||!L.length)return`<div class="note" style="padding:8px 0">해당하는 종목이 없어요</div>`;const m=Math.max(...L.map(x=>Math.abs(x[4])))||1;
+  return L.slice(0,n).map((x,i)=>`<div class="su" data-c="${esc(x[0])}"><i class="${x[4]>0?"u":"d"}" style="width:${Math.max(2,Math.abs(x[4])/m*100).toFixed(0)}%"></i><span><b>${i+1}. ${esc(x[1])}</b> ${x[7]?'<span class="tag okfit">오늘 추천</span>':""}<span class="muted">${esc(x[2])}</span></span><span class="num">${wc(x[4])}<small>${x[3]==null?"":` ${x[3]>0?"+":""}${Number(x[3]).toFixed(1)}%`}</small></span></div>`).join("")}
+const supCard=(t,w,L,n)=>`<div class="card sc"><div><b>${t}</b> <span class="muted">${w}</span></div>${supList(L,n)}</div>`;
+function supSum(k){const S=D.supply.sum;return [["외국인","f"],["기관","o"],["개인","i"]].map(([n,x])=>`<span>${n} <b class="num">${wc(S[x][k])}</b></span>`).join("")}
+function supplyStrip(){const S=D.supply;if(!S)return"";
+  return `<h2>수급 <span class="cnt">외국인·기관이 사고파는 곳 · ${dd(S.day)} 마감 · 보통주 ${S.n.toLocaleString()}종목</span> <button class="ubtn" data-go="supply" style="float:right">수급 자세히 →</button></h2>
+<div class="sumline"><span class="muted">하루 합계</span>${supSum(0)}<span class="muted" style="margin-left:8px">5일 합계</span>${supSum(1)}</div>
+<div class="g4">${supCard("외국인이 많이 산","하루",S.f1,5)}${supCard("기관이 많이 산","하루",S.o1,5)}${supCard("둘 다 사는 중","5일 합계",S.both,5)}${supCard("둘 다 파는 중","5일 합계",S.bad,5)}</div>`}
+let supDay=1;
+function renderSupply(){const S=D.supply;if(!S){$("#supply").innerHTML=`<div class="empty">이번 업데이트 때 수급 자료를 받지 못했어요. ⟳ 업데이트를 다시 눌러 주세요.</div>`;return}
+  const k=supDay,w=k?"5일 합계":"하루",m=Math.max(1,...[...S.sec,...S.secs].map(x=>Math.abs(x[1])));
+  const sec=L=>L.length?L.map((x,i)=>`<div class="su" data-c="${esc(x[5])}"><i class="${x[1]>0?"u":"d"}" style="width:${(Math.abs(x[1])/m*100).toFixed(0)}%"></i><span><b>${i+1}. ${esc(x[0])}</b> <span class="muted">${x[3]}종목 · 가장 많이 산 종목 ${esc(x[4])}</span></span><span class="num">${wc(x[1])}<small> 하루 ${won8(x[2])}</small></span></div>`).join(""):`<div class="note" style="padding:8px 0">해당하는 업종이 없어요</div>`;
+  $("#supply").innerHTML=`<div class="note">외국인과 기관이 코스피·코스닥 보통주 ${S.n.toLocaleString()}종목에서 얼마나 사고팔았는지예요. ${dd(S.day)} 마감 기준이고, 금액은 <b>순매수 수량 × 그날 종가</b>로 계산했어요. 장중에 업데이트하면 전날 자료일 수 있어요. 5년 시험에서 <b>수급만 보고 사는 것은 도움이 확인되지 않았어요.</b> 종목을 먼저 고르고, 수급은 확인용으로 쓰세요.</div>
+<div class="sumline"><span class="muted">하루 합계</span>${supSum(0)}<span class="muted" style="margin-left:8px">5일 합계</span>${supSum(1)}</div>
+<div class="seg" id="supseg" style="margin:10px 0"><button data-k="1" class="${k?"on":""}">최근 5거래일 합계</button><button data-k="0" class="${k?"":"on"}">하루</button></div>
+<h2>어느 업종에 몰리나 <span class="cnt">외국인+기관 · 5일 합계 순</span></h2><div class="two2"><div class="card sc"><b>돈이 들어오는 업종</b>${sec(S.sec)}</div><div class="card sc"><b>돈이 나가는 업종</b>${sec(S.secs)}</div></div>
+<h2>누가 무엇을 사고파나 <span class="cnt">${w}</span></h2><div class="g4">${supCard("외국인이 산",w,k?S.f5:S.f1,15)}${supCard("외국인이 판",w,k?S.f5s:S.f1s,15)}${supCard("기관이 산",w,k?S.o5:S.o1,15)}${supCard("기관이 판",w,k?S.o5s:S.o1s,15)}</div>
+<h2>방향이 같은 종목 <span class="cnt">5일 합계</span></h2><div class="g4">${supCard("수급 좋음","외국인·기관 둘 다 삼",S.both,15)}${supCard("수급 불량","외국인·기관 둘 다 팖",S.bad,15)}${supCard("외국인이 5일 내내 산","하루도 빠짐없이",S.fe,15)}${supCard("기관이 5일 내내 산","하루도 빠짐없이",S.oe,15)}</div>`;
+  $("#supseg").onclick=e=>{const b=e.target.closest("button");if(b){supDay=+b.dataset.k;renderSupply()}};
 }
 
 const lvls=s=>s.buy_level?`<span class="lvl buy">${s.buy_level}</span>`:"";
@@ -549,14 +566,13 @@ const liveNow=()=>(D.live||[]).includes("국장");
 /* ── 탭: 오늘 ── */
 function renderToday(){
   const P=picksNow(),H=D.stocks.filter(s=>s.holding);
-  let h=marketStrip();
+  let h=marketStrip()+supplyStrip();
   h+=`<div class="split"><div><h2>오늘의 추천 <span class="cnt">시험에서 버틴 규칙 ${nUse()}개 · ${P.length}종목${liveNow()?" · 장중이라 바뀔 수 있어요":""}</span></h2>
 ${P.length?["단타","스윙"].map(k=>{const Q=P.filter(s=>(s.signals.find(x=>x.passed).morning?"단타":"스윙")===k);return `<h3 class="kd">${k==="단타"?"⚡ 단타 <small>하룻밤 · 다음 거래일 아침에 팔기</small>":"📈 스윙 <small>며칠~최대 20거래일</small>"}</h3>${Q.length?`<div class="sl-list">${Q.slice(0,6).map(pickRow).join("")}</div>`:`<div class="empty">${k==="단타"?"금요일에 사서 다음 거래일 아침에 파는 규칙이라 금요일에만 나와요.":"오늘은 조건에 맞는 스윙 종목이 없어요."}</div>`}`}).join(""):`<div class="empty">오늘은 조건을 모두 갖춘 종목이 없어요. 쉬는 날도 규칙이에요.</div>`}
 ${boldPanel(false)}
 ${H.length?`<h2>내 보유</h2><div class="sl-list">${H.map(s=>`<div class="card click" data-c="${esc(s.code)}">${head(s)}${holdSummary(s)}</div>`).join("")}</div>`:""}</div>
 <div>${leadPanel(true)}${macroPanel()}</div></div>`;
-  h+=flowTables();
-  $("#today").innerHTML=h;
+  $("#today").innerHTML=h;balance();
 }
 function marketStrip(){
   return `${D.demo?'<div class="demo">데모 데이터입니다. 실제 시세가 아니에요.</div>':""}${liveNow()?`<div class="demo">장이 열려 있을 때 만든 화면이에요. 오늘 종가가 정해지면 추천이 바뀔 수 있어요.</div>`:""}
@@ -733,16 +749,33 @@ function renderBasic(){
   $("#basic").innerHTML=h;
 }
 
+/* 두 칸 화면: 제목(h2) 단위로 나눠 짧은 칸에 이어 붙임 → 한쪽만 길어져 생기는 빈 곳을 없앰 */
+function balance(){const sec=document.querySelector("section.on");if(!sec)return;
+  sec.querySelectorAll(".split").forEach(sp=>{
+    if(!sp._b)sp._b=[...sp.children].map(c=>{const B=[];[...c.childNodes].forEach(n=>{if(n.nodeType!==1&&!n.textContent.trim())return;if(!B.length||n.nodeName==="H2")B.push(document.createElement("div"));B[B.length-1].append(n)});return B});
+    const cols=[...sp.children],O=sp._b,n=Math.min(cols.length,getComputedStyle(sp).gridTemplateColumns.split(" ").length);
+    cols.forEach(c=>{c.style.display="";c.replaceChildren()});
+    if(n<2){O.forEach((B,i)=>cols[i].append(...B));return}
+    O.slice(0,n).forEach((B,i)=>B[0]&&cols[i].append(B[0]));
+    const rest=[...O.slice(0,n).flatMap(B=>B.slice(1)),...O.slice(n).flat()];
+    if(n===2&&rest.length<=11){                               // 두 칸 높이 차이가 가장 작은 나누기를 찾음
+      const base=cols.slice(0,2).map(c=>c.offsetHeight),H=rest.map(b=>{cols[0].append(b);const x=b.offsetHeight+18;b.remove();return x});let best=0,gap=1e9;
+      for(let m=0;m<1<<rest.length;m++){const h=[...base];H.forEach((x,i)=>h[m>>i&1]+=x);const d=Math.abs(h[0]-h[1]);if(d<gap-24){gap=d;best=m}}
+      rest.forEach((b,i)=>cols[best>>i&1].append(b))
+    }else rest.forEach(b=>cols.slice(0,n).reduce((a,c)=>c.offsetHeight<a.offsetHeight?c:a).append(b));
+    cols.slice(n).forEach(c=>c.style.display="none")})}
+addEventListener("resize",balance);
+
 /* ── 렌더 ── */
 const lastTab={};
 function showTab(t){const row=document.querySelector(`#subnav button[data-t="${t}"]`).parentElement,g=row.dataset.sg;lastTab[g]=t;
   document.querySelectorAll("#nav button").forEach(b=>b.classList.toggle("on",b.dataset.g===g));
   document.querySelectorAll("#subnav>div").forEach(d=>d.hidden=d!==row);
   document.querySelectorAll("#subnav button").forEach(b=>b.classList.toggle("on",b.dataset.t===t));
-  document.querySelectorAll("section").forEach(x=>x.classList.toggle("on",x.id===t));if(t==="news"||t==="hist"){scrollTo(0,0);fitBox()}}
+  document.querySelectorAll("section").forEach(x=>x.classList.toggle("on",x.id===t));balance();if(t==="news"||t==="hist"){scrollTo(0,0);fitBox()}}
 function render(){
   $("#gen").textContent=`${D.generated} 갱신`;
-  renderToday();renderNews();loadNews();renderBuy();renderMoney();renderPre();renderSell();renderHist();renderFav();renderSec();renderStyle();renderDisc();renderAll();render27();renderRank();renderRules();renderStudy();renderBasic();
+  renderToday();renderNews();loadNews();renderBuy();renderMoney();renderPre();renderSell();renderHist();renderFav();renderSec();renderStyle();renderDisc();renderAll();render27();renderRank();renderRules();renderStudy();renderBasic();renderSupply();
   showTab(fav.list().length?"fav":"today");
   $("#foot").innerHTML=`${D.errors.length?`<details><summary>데이터 오류 ${D.errors.length}건</summary><ul>${D.errors.map(e=>`<li>${esc(e)}</li>`).join("")}</ul></details>`:""}
 <p>이 페이지는 정해 둔 규칙이 충족됐는지만 보여줍니다. 매수·매도 결정과 결과는 본인 책임이에요. 과거 성과는 미래 수익을 보장하지 않습니다.</p>
@@ -752,7 +785,7 @@ function render(){
 $("#nav").addEventListener("click",e=>{const g=e.target.dataset.g;if(!g)return;
   showTab(lastTab[g]||document.querySelector(`#subnav [data-sg="${g}"] button`).dataset.t);window.scrollTo(0,0)});
 $("#subnav").addEventListener("click",e=>{const t=e.target.dataset.t;if(!t)return;showTab(t);window.scrollTo(0,0)});
-document.addEventListener("click",e=>{if(e.target.closest("[data-bold]")){store.set("bold",boldOn()?"0":"1");renderToday();renderBuy();return}
+document.addEventListener("click",e=>{const go=e.target.closest("[data-go]");if(go){showTab(go.dataset.go);scrollTo(0,0);return}if(e.target.closest("[data-bold]")){store.set("bold",boldOn()?"0":"1");renderToday();renderBuy();return}
   const st=e.target.closest("[data-fav]");
   if(st){e.preventDefault();e.stopPropagation();fav.toggle(st.dataset.fav,st.dataset.n);
     const inDetail=!!e.target.closest("#detail");renderToday();renderBuy();renderSell();renderSec();renderRules();renderFav();renderStyle();renderDisc();renderAll();

@@ -28,6 +28,7 @@ from ind import prepare, regime  # noqa: E402
 import rotation  # noqa: E402
 import events  # noqa: E402
 import reading  # noqa: E402
+import supply  # noqa: E402
 from strategies import BY_KEY, market_ctx  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -242,35 +243,6 @@ def demo_discover():
             "kr_ipo": pick("kr_ipo", [("D00401", "데모신규A", "KR", "최근 4개월 상장")]),
             "us_up": pick("us_up", [("DMUS1", "Demo Gainer", "US", "+15.2%")]),
             "us_div": pick("us_div", [("DMUS2", "Demo Dividend", "US", "배당 4.20%")])}
-
-
-def foreign_from_list(stocks):
-    """네이버 순위표를 못 받으면: 점검 목록 국내 종목의 당일 외국인 순매매 금액으로 순위 (백만원)"""
-    rows = []
-    for s in stocks:
-        if s["market"] == "KR" and s.get("flow") and s["flow"]["days"]:
-            rows.append((s["name"], s["code"], s["flow"]["days"][0][2] * s["price"] / 1e6))
-    if not rows:
-        return {}
-    rows.sort(key=lambda r: r[2], reverse=True)
-    return {"내 점검 목록": {"buy": [r for r in rows if r[2] > 0][:10],
-                         "sell": [(n, c, -a) for n, c, a in reversed(rows) if a < 0][:5]}}
-
-
-def foreign(demo, errors):
-    res = {}
-    if demo:
-        names = ["삼성전자", "SK하이닉스", "현대차", "LG에너지솔루션", "NAVER", "셀트리온", "기아", "KB금융"]
-        for mk in ("코스피", "코스닥"):
-            res[mk] = {"buy": [(n, "000000", 120000 - k * 9000) for k, n in enumerate(names[:6])],
-                       "sell": [(n, "000000", 50000 - k * 7000) for k, n in enumerate(names[5:])]}
-        return res
-    for code, mk in (("01", "코스피"), ("02", "코스닥")):
-        try:
-            res[mk] = {"buy": data.foreign_top(code, "buy", 10), "sell": data.foreign_top(code, "sell", 5)}
-        except Exception as e:  # noqa: BLE001
-            print(f"외국인 순위표 {mk} 실패 → 점검 목록 기준으로 대체: {e}")
-    return res
 
 
 def _pct_rank(vals):
@@ -550,6 +522,13 @@ def load_lab():
     return keep
 
 
+def demo_deals(stocks, closes):
+    """데모: 종목마다 다른 가짜 외국인·기관 5일 수급"""
+    for n, s in enumerate(stocks):
+        days = [b[0] for b in closes.get(s["code"], [])[-5:]][::-1]
+        s["fund"] = {**(s.get("fund") or {}), "deal": [[d, ((n * 37 + k * 11) % 41 - 17) * 900, ((n * 23 + k * 7) % 37 - 16) * 700, ((n * 13 + k * 5) % 31 - 15) * 1000, 20.0] for k, d in enumerate(days)]}
+
+
 def load_quality():
     """거래량·수급·차트 기준을 쓰는 규칙에 더해 본 시험 결과 (화면용으로 줄임)"""
     d = load_json("lab/quality_result.json")
@@ -630,9 +609,9 @@ def main():
     sizes = {**DISCOVER_DEFAULT, **pf.get("discover", {})}
     max_total = int(sizes.pop("max_total", 90))
     if demo:
-        disc, fnet = demo_discover(), None
+        disc, _ = demo_discover(), None
     else:
-        disc, fnet = universe.collect({k: v for k, v in sizes.items() if not k.startswith("us_")}, print)
+        disc, _ = universe.collect({k: v for k, v in sizes.items() if not k.startswith("us_")}, print)
     for cat, lst in disc.items():
         for it in lst:
             if it.get("market", "KR") not in INDIVIDUAL_MARKETS:
@@ -854,9 +833,6 @@ def main():
     led = rotation.leaders(pieces, sec_of, {x['code']: x['name'] for x in stocks})
     lab = load_lab()
 
-    fx = fnet or foreign(demo, errors)
-    if not fx:
-        fx = foreign_from_list(stocks)
     now = datetime.now(KST)
     hm, wd = now.hour * 60 + now.minute, now.weekday()
     live = []
@@ -915,6 +891,14 @@ def main():
         print("[수급] 외국인·기관 수급을 한 종목도 못 받음 → 돈의 흐름 점수는 6점 만점")
     combo_scores(stocks, sec_rank, phase)
     pre_list = pre_board(stocks, ctx)
+    if demo:
+        demo_deals(stocks, closes)
+    try:
+        sup = supply.board(stocks, closes)
+        print(f"[수급판] {sup['n']}종목 · {sup['day']} 기준" if sup else "[수급판] 자료 없음")
+    except Exception as e:  # noqa: BLE001
+        sup = None
+        errors.append(f"수급판: {type(e).__name__} {e}")
     hist = load_history(demo, closes, pw)
     snap = snapshot(stocks, now)
     hist = [h for h in hist if h["day"] != snap["day"]] + [snap]
@@ -924,7 +908,7 @@ def main():
         "generated": now.strftime("%Y-%m-%d %H:%M KST"), "news": news_now, "build_min": max(1, round((time.time() - T0) / 60)), "demo": demo, "live": live,
         "account": pf.get("account", {}), "risk_pct": pf.get("risk_pct", {}),
         "max_position_pct": pf.get("max_position_pct", 30),
-        "indices": indices, "market_ok": mkt_ok, "foreign": fx, "phase": phase, "sector_rank": sec_rank,
+        "indices": indices, "market_ok": mkt_ok, "supply": sup, "phase": phase, "sector_rank": sec_rank,
         "money_top": money_board(stocks),
         "stocks": [x for x in stocks if not x.get("light")],
         "lite": [slim(x) for x in stocks if x.get("light")],  # 신호 없는 코스피·코스닥 보통주 (검색·전체 종목·상세용)
