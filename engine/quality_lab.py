@@ -82,13 +82,14 @@ def flows(codes, D, need):
     return F, calls
 
 
-def main():
+def main(count=1500, since="", until="", out=None, only=None):
+    """since~until: 자료를 이 기간으로 자름. only(기준 이름) 가 참인 기준만 시험"""
     np.seterr(all="ignore")
     items = pool(20)
 
     def one(it):
         try:
-            b = data.naver_daily(it["code"], 1500)
+            b = [x for x in data.naver_daily(it["code"], count) if (not since or x["d"] >= since) and (not until or x["d"] <= until)]
             return (it["code"], b) if len(b) >= 300 else None
         except Exception:  # noqa: BLE001
             return None
@@ -228,7 +229,7 @@ def main():
         "차트|5·20·60일선 정배열": (m[5] > m[20]) & (m[20] > m[60]), "차트|20·60·120일선 정배열": (m[20] > m[60]) & (m[60] > m[120]), "차트|20일선 오르는 중": m[20] > lag(m[20], 5), "차트|60일선 오르는 중": m[60] > lag(m[60], 10),
         "차트|20일선에서 15% 안쪽": c <= m[20] * 1.15, "차트|20일선에서 25% 안쪽": c <= m[20] * 1.25, "차트|몸통이 하루 폭의 60% 이상": (c - o) / rng >= .6, "차트|고점·저점이 함께 높아짐": (hs > 0) & (roll(hs, 10, np.max) > lag(hi[10], 10)) & (lo10 > lag(lo10, 10)),
         "차트|60일 추세선이 오름(맞는 정도 0.5↑)": (slope > 0) & (r2 >= .5), "차트|머리 위 매물 10% 이하": over <= .1 * tot, "차트|시가 갭 3% 이하": o <= prev * 1.03, "차트|시가 갭 3% 이상": o >= prev * 1.03}
-    G = {n: np.asarray(g, bool) for n, g in G.items()}
+    G = {n: np.asarray(g, bool) for n, g in G.items() if only is None or only(n)}
     mid = START + (T - START) // 2
 
     def ev(trs, a, b):
@@ -315,7 +316,7 @@ def main():
     ok = [x for x in table if x["통과"]]
     res = {"at": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()), "stocks": N, "from": D[START], "to": D[-1], "split": D[mid], "cost": COST, "수급 받은 횟수·실패": calls,
            "시험한 조합": len(table), "가짜 기준 통과": fake, "통과": ok, "table": table}
-    OUT.write_text(json.dumps(res, ensure_ascii=False, indent=1, default=float), encoding="utf-8")
+    (out or OUT).write_text(json.dumps(res, ensure_ascii=False, indent=1, default=float), encoding="utf-8")
     say("끝", len(table), "조합", "통과", [(x["규칙"], x["기준"], x["전체"]["total"]) for x in ok])
 
 
