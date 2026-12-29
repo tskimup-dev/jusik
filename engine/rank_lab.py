@@ -142,6 +142,26 @@ def new_rules(o, h, l, c, v, val, rank, nsec, nhsec, D):
         z |= (lag((chg >= .10) & (c > hi[250]) & (rank < 50), p) == 1) & (val <= .4 * lag(val, p))
     add("doji5", "신고가 장대양봉 뒤 거래량 준 도지", "김형준", z & (body <= .01) & (c >= m[5]), sl=7, below=m[5], hold=20)
     add("panic10", "오르던 종목의 10일선 투매 받기", "공돌투자자", (c < m[10]) & ~any_in(c < m[10], 1, 10) & rise(m[20], 5) & (c > m[60]) & (rank < 100), tp=5, sl=7, hold=5)
+    # 최근 한 달 영상(구독자 30만 이상 채널)과 '돈이 몰리는 곳' 규칙
+    base = (chg >= .10) & (val >= 5e10) & (wick <= .03) & (c > m[200])
+    top_w = (h - np.maximum(o, c)) / c
+    add("ymin500", "500억 장대양봉 다음 날 갭·윗꼬리 종가", "유목민(부자회사원)", (lag(base) == 1) & (o > prev) & (c >= prev) & (top_w >= .03) & (chg < .15), tp=10, sl=7, hold=10)
+    add("jhlead", "60·120일선 정배열 + 신고가 장대양봉", "전황(부자회사원)", (m[60] > m[120]) & rise(m[120], 20) & (c > hi[60]) & (chg >= .05) & (rank < 30) & (vr >= 1.5) & up, sl=10, below=m[20], hold=120)
+    add("siyun5", "강한 종목이 5일선을 되찾는 날", "시윤주식", any_in((c > hi[120]) & (chg >= .10) & (val >= 1e10), 3, 20) & rise(m[60], 10) & (lag(c) < lag(m[5])) & (c > m[5]) & up, tp=15, sl=7, hold=20)
+    z = np.zeros((N, T), bool)
+    for p in range(5, 11):
+        z |= (lag((chg >= .20) & (val >= 1e10) & (nsec >= 3), p) == 1) & (roll(np.nan_to_num(c, nan=1e12), p - 1, np.min) >= lag(c, p)) & (c > np.fmax(roll(hs, p, np.max), 0))
+    add("survivor", "급등 뒤 1주 안 밀리고 신고가", "시윤주식 주도주 구별법", z & up, tp=20, sl=10, hold=20)
+    r120 = c / lag(c, 120) - 1
+    ok20 = np.isfinite(r120) & (np.nan_to_num(ma(val, 20)) >= 1e9)
+    rs = np.where(ok20, r120, np.nan)
+    order = np.where(ok20, rs, -9).argsort(0).argsort(0)
+    pct = 1 - (N - 1 - order) / np.maximum(1, ok20.sum(0))
+    add("rs95", "상대강도 상위 5% + 60일 신고가", "KB증권 민재기·오닐", ok20 & (pct >= .95) & (c > hi[60]) & (vr >= 1.5) & (nsec >= 2) & up, sl=10, below=m[20], hold=60)
+    r20 = lag(ma(rank.astype(float), 20))
+    add("rankjump", "돈이 갑자기 몰린 첫날", "거래대금 순위 200위 밖 → 30위 안", (r20 > 200) & (rank < 30) & (chg >= .05) & (wick <= .03) & (nsec >= 3) & up, tp=20, sl=10, hold=20)
+    in30 = rank < 30
+    add("stay3", "돈이 3일째 머무는 주도주", "거래대금 30위 안 3일 연속 + 업종 동반", in30 & (lag(in30) == 1) & (lag(in30, 2) == 1) & ~(lag(in30, 3) == 1) & (c > hi[20]) & (nsec >= 3) & up, tp=20, sl=10, hold=20)
     return F, chg
 
 
