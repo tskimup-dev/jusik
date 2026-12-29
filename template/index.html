@@ -490,7 +490,7 @@ function renderNews(){
   const N=NEWS||fixNews(D.news);
   if(!N){$("#news").innerHTML=`<h2>뉴스·발표</h2><div class="note">아직 받은 뉴스가 없어요. 위의 ⟳ 업데이트를 누르면 새로 받아요.</div>`;return}
   $("#news").innerHTML=`<h2>뉴스·발표 <span class="cnt">${esc(N.at||"")} 기준 · ${NEWS?"자동매매가 15분마다 올림":"⟳ 업데이트 때 받은 것 (15분마다 새 뉴스는 UP_trading → 시장 → 뉴스)"} · 제목을 누르면 원문</span></h2>
-<div class="n3">${[["속보","네이버 증권",N.flash],["증권·경제 주요 뉴스","네이버 · 다음",N.market],["정부 발표","정책브리핑 · 금융위원회",N.gov]].map(([t,w,L])=>`<div class="card nb"><div class="nh"><b>${t}</b> <span class="cnt">${w} · ${(L||[]).length}건</span></div><div class="nl" tabindex="0" aria-label="${t} 목록">${newsRows(L||[])}</div></div>`).join("")}</div>
+<div class="n3">${[["속보","네이버 증권",N.flash],["증권·경제 주요 뉴스","네이버 · 다음",N.market],["정부 발표","정책브리핑 · 금융위원회",N.gov]].map(([t,w,L])=>`<div class="card nb"><div class="nh"><b>${t}</b> <span class="cnt">${w} · ${(L||[]).length}건</span></div><div class="nl" tabindex="0" aria-label="${t} 목록">${t==="정부 발표"&&!(L||[]).length?`<div class="note" style="padding:14px 0">이번 업데이트 때 정부 사이트가 응답하지 않았어요. ⟳ 업데이트를 다시 누르면 대개 나와요.<br><br>바로 보기: <a href="https://www.korea.kr/briefing/pressReleaseList.do" target="_blank" rel="noopener">정책브리핑 보도자료</a> · <a href="https://www.fsc.go.kr/no010101" target="_blank" rel="noopener">금융위원회 보도자료</a></div>`:newsRows(L||[])}</div></div>`).join("")}</div>
 <div class="note">기사에 나온 종목 이름을 누르면 그 종목 상세가 열려요.</div>
 ${(N.errors||[]).length?`<div class="note">못 받은 곳: ${N.errors.map(esc).join(", ")}</div>`:""}`;fitBox();
 }
