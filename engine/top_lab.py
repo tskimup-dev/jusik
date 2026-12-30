@@ -31,6 +31,7 @@ top = S[0]                                                  # 한 종목은 다�
 tr = data.kr_trend(top["code"], 5)
 same = [abs(d[1] - t["foreign"]) < 1 and abs(d[2] - t["organ"]) < 1 for d, t in zip(sorted(top["fund"]["deal"], key=lambda d: d[0], reverse=True), tr)]
 out = {"at": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()), "받음": len(S), "못 받음": dict(Counter(a for a, b in got if not b)), "기준일": B["day"], "셈한 종목": B["n"], "합계(억)": B["sum"],
-       "목록 길이": {k: len(v) for k, v in B.items() if isinstance(v, list)}, "맨 위 금액(억)": {k: B[k][0][4] for k in ("f1", "f1s", "o1", "o1s", "f5", "f5s", "both", "bad") if B[k]}, "다른 주소와 같음": same, "거래일 수": dict(Counter(len(s["fund"]["deal"]) for s in S))}
+       "목록 길이": {k: len(v) for k, v in B.items() if isinstance(v, list)}, "맨 위 금액(억)": {k: B[k][0][4] for k in ("f1", "f1s", "o1", "o1s", "f5", "f5s", "both", "bad") if B[k]}, "다른 주소와 같음": same, "거래일 수": dict(Counter(len(s["fund"]["deal"]) for s in S)),
+       "맨 앞 날짜": dict(Counter(max(str(d[0]) for d in s["fund"]["deal"]) for s in S)), "맨 앞 날이 모두 0": sum(1 for s in S if not any(sorted(s["fund"]["deal"], key=lambda d: str(d[0]))[-1][1:4]))}
 (root / "lab/top_result.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
 print(json.dumps(out, ensure_ascii=False))
