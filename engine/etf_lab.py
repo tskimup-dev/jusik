@@ -5,6 +5,7 @@
 받아들이는 기준 (결과 보기 전에 정함) — 두 기간 모두
  ① 거래 40건↑ ② 한 건 평균 > 0, 비용 0.4%로도 > 0 ③ 샤프 > 0 이고 앞뒤 네 토막 모두 > 0
  ④ 같은 ETF 를 아무 날에나 산 것 300번과 견줘 두 기간 각각 70%↑, 평균 90%↑ ⑤ 최대 낙폭이 코스피200 ETF 를 그냥 들고 있을 때보다 얕음
+흔들기 (통과한 '60일 새 고점 → 5일' 에만, 역시 결과 보기 전에 정함): 숫자를 하나씩 바꾼 14가지 가운데 12가지 이상이 두 기간 모두 한 건 평균(비용 0.4%)과 샤프 > 0, 그리고 원래보다 샤프 평균이 절반 아래로 떨어지지 않아야 추천에 넣음
 """
 import json
 import time
@@ -156,7 +157,7 @@ def main():
                 best[q] = t
         return sorted(best.values())
 
-    def sim(trs, a, b, cost=COST):
+    def sim(trs, a, b, cost=COST, slots=SLOTS):
         by = {}
         for t in trs:
             if a <= t[0] < b:
@@ -174,9 +175,9 @@ def main():
                 keep.append((t, amt))
             hold, now = keep, cash + mark
             for t in sorted(by.get(i, ()), key=lambda x: -x[5]):
-                if i == b or len(hold) >= SLOTS or any(grp[p[0][1]] == grp[t[1]] for p in hold):
+                if i == b or len(hold) >= slots or any(grp[p[0][1]] == grp[t[1]] for p in hold):
                     continue
-                amt = min(now / SLOTS, cash)
+                amt = min(now / slots, cash)
                 if amt > 1e-9:
                     cash -= amt
                     hold.append((t, amt))
@@ -189,8 +190,8 @@ def main():
     W4 = {f"{w}{q}": ((a, (a + b) // 2) if q == "앞" else ((a + b) // 2 + 1, b)) for w, (a, b) in W.items() for q in ("앞", "뒤")}
     slim = lambda s: {n: s.get(n) for n in ("n", "win", "avg", "total", "mdd", "sharpe", "month_avg", "month_pos")}  # noqa: E731
 
-    def stat(trs, a, b, cost=COST):
-        eq, rets, took = sim(trs, a, b, cost)
+    def stat(trs, a, b, cost=COST, slots=SLOTS):
+        eq, rets, took = sim(trs, a, b, cost, slots)
         return (L.score(eq, D[a:b + 1], rets) if rets else {"n": 0, "sharpe": -9., "total": 0., "avg": -9., "mdd": -99., "win": 0}), took
     hold = {}
     for w, (a, b) in W.items():
@@ -248,9 +249,42 @@ def main():
             continue
         say(nm, [(row[w]["n"], row[w]["avg"], row[w]["mdd"], row[w]["sharpe"]) for w in W], luck, why)
     fake, table = [r for r in table if r["이름"][:2] == "가짜"], [r for r in table if r["이름"][:2] != "가짜"]
+    # 흔들기
+    hi.update({n: roll(hs, n, np.max) for n in (40, 50, 75)})
+    def brk2(n=60, x=1.5, g=.01, big=.29):
+        return (c > hi[n]) & (vr >= x) & (chg >= g) & (chg < big)
+    e5 = dict(sl=.07, hold=5)
+    tries = [("원래", brk2(), e5, 3), ("익절 +14% 더하기(실제 주문 방식)", brk2(), dict(sl=.07, tp=.14, hold=5), 3), ("최고가 40일", brk2(40), e5, 3), ("최고가 50일", brk2(50), e5, 3), ("최고가 75일", brk2(75), e5, 3), ("거래대금 1.3배", brk2(x=1.3), e5, 3), ("거래대금 1.8배", brk2(x=1.8), e5, 3),
+             ("오늘 +0.5%부터", brk2(g=.005), e5, 3), ("오늘 +1.5%부터", brk2(g=.015), e5, 3), ("4일 뒤 팔기", brk2(), dict(sl=.07, hold=4), 3), ("7일 뒤 팔기", brk2(), dict(sl=.07, hold=7), 3), ("손절 −5%", brk2(), dict(sl=.05, hold=5), 3), ("손절 −10%", brk2(), dict(sl=.10, hold=5), 3), ("동시에 2개", brk2(), e5, 2), ("동시에 5개", brk2(), e5, 5)]
+    shake = []
+    for nm, sig, e, k in tries:
+        trs = collect(sig, e)
+        r = {"이름": nm, **{w: slim(stat(trs, a, b, slots=k)[0]) for w, (a, b) in W.items()}, "비용 0.4%": {w: stat(trs, a, b, .4, k)[0]["avg"] for w, (a, b) in W.items()}}
+        r["버팀"] = min(list(r["비용 0.4%"].values()) + [r[w]["sharpe"] for w in W]) > 0
+        shake.append(r)
+        say("흔들기", nm, [(r[w]["n"], r[w]["avg"], r[w]["mdd"], r[w]["sharpe"]) for w in W], r["버팀"])
+    mid = [np.mean([r[w]["sharpe"] for w in W]) for r in shake]
+    firm = {"표": shake, "버틴 수": sum(r["버팀"] for r in shake[1:]), "개수": len(shake) - 1, "샤프 평균": [round(float(mid[0]), 2), round(float(np.mean(mid[1:])), 2)]}
+    firm["통과"] = bool(firm["버틴 수"] >= 12 and np.mean(mid[1:]) >= mid[0] / 2)
+    trs = collect(brk2(), e5)
+    yr = {}
+    for w, (a, b) in W.items():
+        eq, _, took = sim(trs, a, b)
+        ds = D[a:b + 1]
+        for y in sorted({d[:4] for d in ds}):
+            q = [i for i, d in enumerate(ds) if d[:4] == y]
+            yr[f"{y}" + ("" if y != "2021" else (" 옛" if w == "옛날" else " 새"))] = round(float(eq[q[-1]] / eq[max(0, q[0] - 1)] - 1) * 100, 1)
+    firm["해마다"] = yr
+    firm["갈래별"] = {}
+    for w, (a, b) in W.items():
+        box = {}
+        for t in sim(trs, a, b)[2]:
+            box.setdefault(etf.theme(got[t[1]][0]["name"]), []).append(t[4] - COST)
+        firm["갈래별"][w] = {k: [len(v), round(float(np.mean(v)), 2)] for k, v in sorted(box.items(), key=lambda x: -len(x[1]))[:14]}
+    say("흔들기 결과", firm["버틴 수"], firm["샤프 평균"], firm["통과"], yr)
     live = [int((ok[:, i]).sum()) for i in (a0, cut, T - 1)]
     res = {"at": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()), "ETF": N, "종류": kinds, "묶음": int(len(set(grp))), "살 수 있던 ETF(옛날 첫날·최근 첫날·지금)": live, "기간": {w: [D[a], D[b]] for w, (a, b) in W.items()},
-           "비용": COST, "코스피200 그냥 보유": hold, "표": table, "가짜 규칙 통과": [sum(not r["못 넘은 기준"] for r in fake), len(fake)], "통과": [r["이름"] for r in table if not r["못 넘은 기준"]]}
+           "비용": COST, "코스피200 그냥 보유": hold, "표": table, "흔들기": firm, "가짜 규칙 통과": [sum(not r["못 넘은 기준"] for r in fake), len(fake)], "통과": [r["이름"] for r in table if not r["못 넘은 기준"]]}
     OUT.write_text(json.dumps(res, ensure_ascii=False, indent=1, default=float), encoding="utf-8")
     say("끝", res["통과"])
 
