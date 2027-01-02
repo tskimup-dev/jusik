@@ -514,14 +514,14 @@ def load_json(name):
 
 def load_better():
     """2027-01-02 규칙 보강 전후 비교 (combine_lab·improve_lab·review_lab 에서 화면에 쓰는 것만)"""
-    c, i, r = (load_json(f"lab/{n}_result.json") for n in ("combine", "improve", "review"))
+    c, i, r, n = (load_json(f"lab/{k}_result.json") for k in ("combine", "improve", "review", "nextday"))
     if not c or not c.get("고른 것"):
         return None
     keep = lambda x: {k: x[k] for k in ("이름", "옛날", "최근", "최근 1년", "네 토막 샤프", "흔들기", "통과") if k in x}  # noqa: E731
     by = {x["이름"]: x for x in c["표"]}
     fail = [{"n": x["이름"], "a": x["옛날"], "b": x["최근"]} for x in (i or {}).get("새 규칙", [])] if i else []
     return {"at": c["at"], "span": c["기간"], "pick": c["고른 것"], "grid": c["친구 종목 숫자 바꿔도 나음"], "old": keep(by["원래"]), "new": keep(by[c["고른 것"]]), "cmp": {k: {"y": sorted(v["해마다"].items()), "line": v["선"], "rule": v["규칙마다"]} for k, v in c["비교"].items()},
-            "late": (i or {}).get("이미 많이 오른 정도"), "crowd": (i or {}).get("쏠림과 소외"), "miss": (i or {}).get("놓친 종목"), "shock": (i or {}).get("충격"), "fresh": fail,
+            "late": (i or {}).get("이미 많이 오른 정도"), "crowd": (i or {}).get("쏠림과 소외"), "miss": (i or {}).get("놓친 종목"), "shock": (i or {}).get("충격"), "fresh": fail, "next": {k: x["스윙만"] for k, x in zip(("now", "open"), (n or {}).get("표", [])[:2])},
             "diag": {k: v for k, v in ((r or {}).get("진단") or {}).items() if k != "다시 뽑은 1년"}, "tried": [{"g": x["제안"], "n": x["이름"], "a": x["옛날"], "b": x["최근"], "ok": x["통과"]} for x in (r or {}).get("제안", [])]}
 
 
