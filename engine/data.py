@@ -183,7 +183,7 @@ def foreign_top(market="01", kind="buy", n=10, investor="9000"):
     ai = next((k for k, h in enumerate(heads) if "금액" in h), None)
     out = []
     for tr in table.find_all("tr"):
-        a = tr.find("a", href=re.compile(r"code=\d{6}"))
+        a = tr.find("a", href=re.compile(r"code=\d[0-9A-Z]{5}"))
         if not a:
             continue
         tds = tr.find_all("td")
@@ -193,7 +193,7 @@ def foreign_top(market="01", kind="buy", n=10, investor="9000"):
                 amt = float(tds[ai].get_text(strip=True).replace(",", ""))
             except ValueError:
                 pass
-        out.append((a.get_text(strip=True), re.search(r"code=(\d{6})", a["href"]).group(1), amt))
+        out.append((a.get_text(strip=True), re.search(r"code=(\d[0-9A-Z]{5})", a["href"]).group(1), amt))
         if len(out) >= n:
             break
     return out

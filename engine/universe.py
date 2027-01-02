@@ -41,7 +41,7 @@ def _one(u, market):
             if not code or not name:
                 continue
             code = str(code)
-            if market == "KR" and not re.fullmatch(r"\d{6}", code):
+            if market == "KR" and not re.fullmatch(r"\d[0-9A-Z]{5}", code):   # 2024년부터 새로 상장한 종목은 코드에 영문이 섞임 (예: 0091L0)
                 continue
             if market == "US" and (not re.fullmatch(r"[A-Z]{1,5}", code) or "우선주" in name or "preferred" in name.lower()):
                 continue
@@ -375,7 +375,7 @@ def _kr_sectors_mobile(log):
                 for lst in _walk(j):
                     for x in lst:
                         code = x.get("itemCode") or x.get("reutersCode") or x.get("code")
-                        if code and re.fullmatch(r"\d{6}|\d{5}[A-Z0-9]", str(code)) and str(code) not in out:
+                        if code and re.fullmatch(r"\d[0-9A-Z]{5}", str(code)) and str(code) not in out:
                             new += 1
                             out[str(code)] = nm
                             try:
