@@ -27,6 +27,7 @@ from analyze import ETF_WORDS, analyze, settle, strategy_catalog  # noqa: E402
 from ind import prepare, regime  # noqa: E402
 import rotation  # noqa: E402
 import peers  # noqa: E402
+import etf  # noqa: E402
 import events  # noqa: E402
 import reading  # noqa: E402
 import supply  # noqa: E402
@@ -512,6 +513,47 @@ def load_json(name):
         return None
 
 
+def breadth(today, friend, groups, day, indices):
+    """시장 참여: 지수와 상관없이 실제로 몇 %의 종목이 올랐는지, 20일선 위에 있는지, 한 달 동안 지수와 종목 평균이 얼마나 벌어졌는지 (참고 표시만)"""
+    out, by = [], {x["name"]: x for x in indices or []}
+    for name, label in (("코스피", "코스피 전체"), ("코스닥", "코스닥 전체")):
+        codes = [x["code"] for x in groups.get(label) or [] if x["code"] in today and today[x["code"]][0] == day and today[x["code"]][1] > 0]
+        if len(codes) < 100:
+            continue
+        chg = sorted(today[k][2] for k in codes)
+        C = [list(friend[k]["c"].values()) for k in codes if k in friend]
+        over = [v[-1] > sum(v[-20:]) / 20 for v in C if len(v) >= 20]
+        cut = lambda a, b: max(-.3, min(.3, b / a - 1))  # noqa: E731
+        m = 1.
+        for q in range(21, 0, -1):
+            r = [cut(v[-q - 1], v[-q]) for v in C if len(v) > 21]
+            m *= 1 + sum(r) / len(r) if r else 1
+        ix = (by.get(name) or {}).get("r21")
+        out.append({"k": name, "n": len(codes), "up": round(100 * sum(c > 0 for c in chg) / len(codes)), "avg": round(100 * sum(max(-.3, min(.3, c)) for c in chg) / len(codes), 2),
+                    "ma20": round(100 * sum(over) / len(over)) if over else None, "m21": round((m - 1) * 100, 1), "ix21": ix, "gap": round(ix - (m - 1) * 100, 1) if ix is not None else None})
+    return out
+
+
+def load_inverse():
+    d = load_json("lab/inverse_result.json")
+    if not d:
+        return None
+    T = d["코스피200"]["표"]
+    return {"tried": len(T), "pass": len(d["통과"]), "hold": d["코스피200"]["그냥 보유(인버스)"], "lose": sum(r["옛날"]["avg"] <= 0 or r["최근"]["avg"] <= 0 for r in T),
+            "table": [[r["이름"], r["옛날"]["n"], r["옛날"]["avg"], r["최근"]["n"], r["최근"]["avg"], r["2026년"]["n"], r["2026년"]["avg"] if r["2026년"]["n"] else None] for r in T]}
+
+
+def load_etf():
+    """ETF 시험(etf_lab) 요약: 두 기간·네 토막·최근 1년 대신 2026년, 그냥 들고 있었을 때"""
+    d = load_json("lab/etf_result.json")
+    if not d:
+        return None
+    T = {r["이름"]: r for r in d["표"]}
+    return {"at": d["at"], "n": d["ETF"], "hold": d["코스피200 그냥 보유"], "span": d["기간"], "fake": d["가짜 규칙 통과"], "tried": len(d["표"]), "shake": {"버틴 수": d["흔들기"]["버틴 수"], "개수": d["흔들기"]["개수"], "해마다": [[k, v] for k, v in d["흔들기"]["해마다"].items()]} if d.get("흔들기") else None, "inv": load_inverse(),
+            "r": {k: {w: {x: T[v][w][x] for x in ("n", "win", "avg", "total", "mdd", "sharpe")} for w in ("옛날", "최근", "2026년")} | {"why": T[v]["못 넘은 기준"], "luck": T[v]["아무 날보다"]} for k, v in etf.LAB.items() if v in T},
+            "table": [[r["이름"], r["옛날"]["n"], r["옛날"]["avg"], r["옛날"]["mdd"], r["최근"]["n"], r["최근"]["avg"], r["최근"]["mdd"], r["못 넘은 기준"]] for r in d["표"]]}
+
+
 def load_better():
     """2027-01-02 규칙 보강 전후 비교 (combine_lab·improve_lab·review_lab 에서 화면에 쓰는 것만)"""
     c, i, r, n = (load_json(f"lab/{k}_result.json") for k in ("combine", "improve", "review", "nextday"))
@@ -922,6 +964,13 @@ def main():
         print("[수급] 외국인·기관 수급을 한 종목도 못 받음 → 돈의 흐름 점수는 6점 만점")
     combo_scores(stocks, sec_rank, phase)
     pre_list = pre_board(stocks, ctx)
+    etf_now = None
+    try:
+        etf_now = etf.demo(ctx["day"]) if demo else etf.today(ctx["day"])
+        print(f"[ETF] 국내 지수·업종 {etf_now['live']}개 · 신호 {sum(bool(r['sig']) for r in etf_now['rows'])}개")
+    except Exception as e:  # noqa: BLE001
+        errors.append(f"ETF: {type(e).__name__} {e}")
+    lap("ETF")
     if demo:
         demo_deals(stocks, closes)
     try:
@@ -947,7 +996,7 @@ def main():
         "discover": {**{c: {"label": universe.CATS[c], "items": v} for c, v in disc.items()},
                      **{"idx_" + g: {"label": g + (" (시총 상위 근사)" if g in ("코스피200", "코스닥150") else ""), "items": v}
                         for g, v in idx_groups.items()}}, "bt_summary": {}, "track": track, "live_stat": live_stat, "lab": lab, "quality": load_quality(), "rotation": rot, "leaders": led, "hot": ctx["hot"], "day": ctx["day"],
-        "tally": rotation.tally(news_now), "outlook": load_json("content/outlook.json"), "month": load_json("content/month.json"), "better": load_better(), "peers": {k: "".join(v) for k, v in pal.items()}, "peers_day": ctx["day"], "season": load_season(), "insights": load_json("content/insights.json"), "macro": mac, "acct_assumed": acct_assumed, "max_position_amt": pf.get("max_position_amt"), "catalog": strategy_catalog(), "errors": errors,
+        "tally": rotation.tally(news_now), "outlook": load_json("content/outlook.json"), "month": load_json("content/month.json"), "better": load_better(), "peers": {k: "".join(v) for k, v in pal.items()}, "peers_day": ctx["day"], "season": load_season(), "breadth": breadth(today, friend, idx_groups, ctx["day"], indices), "etf": etf_now, "etf_lab": load_etf(), "insights": load_json("content/insights.json"), "macro": mac, "acct_assumed": acct_assumed, "max_position_amt": pf.get("max_position_amt"), "catalog": strategy_catalog(), "errors": errors,
     }
     raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
     enc = encrypt(gzip.compress(raw), pw)

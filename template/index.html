@@ -49,6 +49,7 @@ nav button.on{color:var(--ink);border-color:var(--ink)}
 nav button{flex:1 0 auto;max-width:170px;font-size:15px}
 .subnav{padding:8px 0;border-bottom:1px solid var(--line)}.subnav>div{display:flex;gap:6px;flex-wrap:wrap}.subnav>div[hidden]{display:none}
 .subnav button{border:1px solid var(--line);background:var(--panel);color:var(--sub);border-radius:99px;padding:6px 14px;font-weight:600;font-size:13px;white-space:nowrap}
+table.etft th:nth-child(2),table.etft td:nth-child(2){text-align:left}details.more{margin-top:16px}details.more>summary{cursor:pointer;font-weight:700;padding:8px 0}
 .subnav button.on{background:var(--head);color:#fff;border-color:var(--head)}
 nav button:focus-visible,.subnav button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 /* 위쪽 색 띠: 화면 끝까지 (box-shadow 를 옆으로만 보이게 잘라서, 가로 스크롤이 생기지 않음) */
@@ -194,7 +195,7 @@ table.wrap td.tx{white-space:normal;text-align:left;min-width:240px}
     </nav>
     <div class="subnav" id="subnav">
       <div data-sg="0" hidden><button data-t="today">오늘 요약</button><button data-t="news">뉴스·발표</button></div>
-      <div data-sg="1" hidden><button data-t="buy">오늘의 추천</button><button data-t="pre">내일 볼 종목</button><button data-t="sell">파는 때</button><button data-t="hist">추천 기록</button></div>
+      <div data-sg="1" hidden><button data-t="buy">오늘의 추천</button><button data-t="etf">지수·업종 ETF</button><button data-t="pre">내일 볼 종목</button><button data-t="sell">파는 때</button><button data-t="hist">추천 기록</button></div>
       <div data-sg="2" hidden><button data-t="supply">수급 (외국인·기관)</button><button data-t="money">주도 업종·돈의 이동</button><button data-t="sec">업종 순위</button><button data-t="map">이달의 지도·정책</button><button data-t="y27">2027 흐름</button></div>
       <div data-sg="3" hidden><button data-t="fav">즐겨찾기</button><button data-t="all">전체 종목</button><button data-t="disc">발굴</button><button data-t="k_dan">단타형</button><button data-t="k_swing">스윙형</button></div>
       <div data-sg="4" hidden><button data-t="rules">매매 규칙 6개</button><button data-t="rank">시험 순위</button><button data-t="study">인사이트·영상</button><button data-t="basic">차트 기초</button></div>
@@ -204,6 +205,7 @@ table.wrap td.tx{white-space:normal;text-align:left;min-width:240px}
   <section id="news"></section>
   <section id="buy"></section>
   <section id="money"></section>
+  <section id="etf"></section>
   <section id="pre"></section>
   <section id="sell"></section>
   <section id="hist"></section>
@@ -571,6 +573,7 @@ function renderToday(){
   let h=monthAlert()+marketStrip()+supplyStrip();
   h+=`<div class="split"><div><h2>오늘의 추천 <span class="cnt">시험에서 버틴 규칙 ${nUse()}개 · ${P.length}종목${liveNow()?" · 장중이라 바뀔 수 있어요":""}</span></h2>
 ${P.length?["단타","스윙"].map(k=>{const Q=P.filter(s=>(s.signals.find(x=>x.passed).morning?"단타":"스윙")===k);return `<h3 class="kd">${k==="단타"?"⚡ 단타 <small>하룻밤 · 다음 거래일 아침에 팔기</small>":"📈 스윙 <small>며칠~최대 20거래일</small>"}</h3>${Q.length?`<div class="sl-list">${Q.slice(0,6).map(pickRow).join("")}</div>`:`<div class="empty">${k==="단타"?"금요일에 사서 다음 거래일 아침에 파는 규칙이라 금요일에만 나와요.":"오늘은 조건에 맞는 스윙 종목이 없어요."}</div>`}`}).join(""):`<div class="empty">오늘은 조건을 모두 갖춘 종목이 없어요. 쉬는 날도 규칙이에요.</div>`}
+${etfPanel()}
 ${boldPanel(false)}
 ${H.length?`<h2>내 보유</h2><div class="sl-list">${H.map(s=>`<div class="card click" data-c="${esc(s.code)}">${head(s)}${holdSummary(s)}</div>`).join("")}</div>`:""}</div>
 <div>${leadPanel(true)}${macroPanel()}</div></div>`;
@@ -580,8 +583,10 @@ function marketStrip(){
   return `${D.demo?'<div class="demo">데모 데이터입니다. 실제 시세가 아니에요.</div>':""}${liveNow()?`<div class="demo">장이 열려 있을 때 만든 화면이에요. 오늘 종가가 정해지면 추천이 바뀔 수 있어요.</div>`:""}
 ${staleNote()}
 <h2>시장 단계 <span class="cnt">참고만 해요. 추천과 매매에는 영향을 주지 않아요</span></h2>
-<div class="mk">${D.indices.map(x=>`<div class="card"><div class="row"><b>${esc(x.name)}</b><span class="badge ${x.phase==="방어"||x.phase==="보통"?"no":"ok"}">${esc(x.phase||"")}</span></div><div class="num">${x.price.toLocaleString()} ${pct(x.chg)}</div><div class="reason">1주 ${pct(x.r5)} · 1달 ${pct(x.r21)}</div>${spark(x.spark)}</div>`).join("")}</div>`;
+<div class="mk">${D.indices.map(x=>`<div class="card"><div class="row"><b>${esc(x.name)}</b><span class="badge ${x.phase==="방어"||x.phase==="보통"?"no":"ok"}">${esc(x.phase||"")}</span></div><div class="num">${x.price.toLocaleString()} ${pct(x.chg)}</div><div class="reason">1주 ${pct(x.r5)} · 1달 ${pct(x.r21)}</div>${spark(x.spark)}</div>`).join("")}</div>${breadthNote()}`;
 }
+function breadthNote(){const B=D.breadth||[];if(!B.length)return"";const k=B.find(b=>b.k==="코스피");
+  return `<div class="note"><b>실제로 오른 종목</b> ${B.map(b=>`${esc(b.k)} ${b.up}% (평균 ${sg(b.avg,2)}%${b.ma20!=null?`, 20일선 위 ${b.ma20}%`:""})`).join(" · ")}${k&&k.gap!=null?`<br><b>한 달 동안</b> 코스피 ${sg(k.ix21)}%, 코스피 종목 평균 ${sg(k.m21)}%${k.gap>=3?` → 지수가 ${k.gap.toFixed(1)}%p 앞서요. 큰 종목 몇 개만 오르는 장이에요. 2026년에는 이럴 때 산 스윙이 많이 잃었어요(25건 평균 −5.98%). 다만 2021년까지는 오히려 벌어서(38건 평균 +1.91%) 참고로만 봐요.`:k.gap<=-3?" → 종목들이 지수보다 더 올랐어요.":" → 지수와 종목이 비슷하게 움직였어요."}`:""}</div>`}
 function staleNote(){
   const m=(D.generated||"").match(/(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})/);if(!m)return"";
   const t=Date.UTC(+m[1],+m[2]-1,+m[3],+m[4]-9,+m[5]),h=(Date.now()-t)/36e5;
@@ -654,9 +659,34 @@ ${(D.tally||[]).length?`<h2>오늘 뉴스·정부 발표에 많이 나온 분야
   $("#y27").innerHTML=h;
 }
 
+/* ── 지수·업종 ETF: 시험을 통과한 규칙 하나 + 시장이 나쁠 때 보는 인버스(관찰용) ── */
+const etfSig=()=>((D.etf||{}).rows||[]).filter(r=>r.sig.length).sort((a,b)=>b.v20-a.v20);
+function etfStat(k){const r=((D.etf_lab||{}).r||{})[k];if(!r)return"";const a=r["옛날"],b=r["최근"],c=r["2026년"];
+  return `한 번 살 때 평균 2017~2021년 ${sg(a.avg,2)}%(${a.n}번, 10번 중 ${Math.round(a.win/10)}번 수익), 2021년 말~2026년 ${sg(b.avg,2)}%(${b.n}번, 10번 중 ${Math.round(b.win/10)}번 수익), 그중 2026년 ${sg(c.avg,2)}%(${c.n}번)`}
+function etfRow(r,i){const R=D.etf.rules,g=r.sig[0];return `<div class="sl-row"><div class="row"><span>${i!=null?`<b class="rank">${i+1}</b>`:""}<b>${esc(r.n)}</b> <span class="muted">${esc(r.th)}</span> <span class="tag okfit">📊 ${esc(R[g].name)}</span></span><span class="num">${fmt(r.p,"KR")} ${pct(r.chg)}</span></div>
+<div class="act">거래대금 평소의 ${(r.tm||0).toFixed(1)}배 · 20일 ${pct(r.r20)} · 1주 ${fmt(r.p,"KR")}</div><div class="act"><b>파는 법</b>손절 ${fmt(Math.round(r.p*.93),"KR")} · 익절 ${fmt(Math.round(r.p*1.14),"KR")} · 길어도 5거래일</div>${r.same.length?`<div class="act"><b>거의 같은 ETF</b>${r.same.map(esc).join(", ")}${r.more>r.same.length?` 외 ${r.more-r.same.length}개`:""}</div>`:""}</div>`}
+function invPanel(full){const V=((D.etf||{}).inv||[]),X=((D.etf_lab||{}).inv),bad=V.filter(v=>v.bad);if(!V.length||!full&&!bad.length)return"";
+  const say=X?`시장이 나쁠 때 인버스를 사는 방법 ${X.tried}가지를 시험했는데 ${X.pass?`${X.pass}가지만 기준을 넘었어요`:"기준을 넘은 것이 없었고, 대부분 잃었어요"}. 떨어진 것을 보고 사면 되돌림에 걸리는 일이 많았어요.`:"";
+  return `<h2>인버스 <span class="cnt">${bad.length?`${bad.map(v=>esc(v.k)).join(", ")} 하락 추세`:"지금은 하락 추세가 아니에요"} · 관찰용, 추천 아님</span></h2><div class="grid">${(full?V:bad).map(v=>`<div class="card" ${v.bad?'style="border-left:4px solid var(--down)"':""}><div class="row"><b>${esc(v.n)}</b><span class="num">${fmt(v.p,"KR")} ${pct(v.chg)}</span></div><div class="reason">${esc(v.k)} 5일 ${pct(v.r5)} · 20일 ${pct(v.r20)} · ${v.bad?"<b>20일선 아래, 20일선도 60일선 아래</b>":v.under?"20일선 아래":"20일선 위"}</div><div class="reason">인버스 5일 ${pct(v.i5)} · 20일 ${pct(v.i20)}</div></div>`).join("")}</div><div class="note">${say} 시장이 나쁠 때는 인버스를 사기보다 새로 사는 것을 쉬는 쪽이 조금 나았어요(코스피가 5일 동안 4% 넘게 빠졌을 때 쉬면 두 기간 모두 한 번 평균이 올랐어요).${full?"":` <a href="#" data-go="etf">시험 표 보기</a>`}</div>`}
+function etfPanel(){const E=D.etf;if(!E||!E.rows.length)return"";const L=etfSig(),pick=E.rows.filter(r=>["코스피200","코스닥150","방산·우주"].includes(r.th)).filter((r,i,a)=>a.findIndex(x=>x.th===r.th)===i);
+  return `<h2>지수·업종 ETF <span class="cnt">${L.length}개 · 최대 5거래일</span> <button class="ubtn" data-go="etf" style="float:right">모두 보기</button></h2>${L.length?`<div class="sl-list">${L.slice(0,4).map(r=>etfRow(r)).join("")}</div>`:`<div class="empty">오늘은 조건에 맞는 ETF가 없어요.</div>`}${pick.length?`<div class="note">${pick.map(r=>`<b>${esc(r.th)}</b> ${pct(r.chg)} · 20일 ${pct(r.r20)}`).join(" &nbsp; ")}</div>`:""}${invPanel(false)}`}
+function renderEtf(){const E=D.etf,X=D.etf_lab;let h="";
+  if(!E||!E.rows.length){$("#etf").innerHTML=`<div class="empty">이번 업데이트 때 ETF 자료를 받지 못했어요. 다음 업데이트 때 다시 받아요.</div>`;return}
+  const L=etfSig(),R=E.rules,k0=Object.keys(R)[0],S=X&&X.shake;
+  h+=`<div class="note"><b>국내 지수와 국내 업종 ETF만</b> 봐요. 해외, 채권, 레버리지, 커버드콜은 뺐어요. 거래대금이 하루 평균 10억 원이 넘는 ${E.live}개를 거의 같은 것끼리 묶어 ${E.rows.length}개로 보여 줘요.</div>`;
+  h+=`<h2>오늘 조건에 맞는 ETF <span class="cnt">${L.length}개 · ${E.day.slice(4,6)}/${E.day.slice(6)} 종가 기준 · 거래대금 큰 순</span></h2>${L.length?`<div class="grid">${L.map(etfRow).join("")}</div>`:`<div class="empty">오늘은 조건에 맞는 ETF가 없어요.</div>`}`;
+  h+=`<h2>규칙 <span class="cnt">${esc(R[k0].name)}</span></h2><div class="card"><div class="reason"><b>사는 때</b> ${esc(R[k0].why)}</div><div class="reason"><b>파는 법</b> ${esc(R[k0].sell)}</div><div class="reason">${etfStat(k0)}</div>${S?`<div class="reason"><b>해마다</b> ${S["해마다"].map(([y,v])=>`${y.slice(0,4)}${y.length>4?(y.endsWith("옛")?"(~12/2)":"(12/3~)"):""} ${sg(v)}%`).join(" · ")}</div>`:""}${X?`<div class="reason"><b>알아 둘 점</b> ETF 규칙 ${X.tried}가지 중 미리 정한 기준을 모두 넘은 것이에요.${S?` 숫자를 조금씩 바꾼 ${S["개수"]}가지 중 ${S["버틴 수"]}가지도 버텼어요.`:""} 하지만 뜻 없는 가짜 규칙도 ${X.fake[1]}개 중 ${X.fake[0]}개가 같은 기준을 넘었으니 우연일 수도 있어요. 없어진 ETF는 시험에 없어서 실제보다 조금 좋게 나왔을 수 있어요.</div>`:""}</div>`;
+  h+=invPanel(true);
+  const tb=(L,t)=>`<h2>${t}</h2><div class="tw"><table class="etft"><thead><tr><th>갈래</th><th>ETF</th><th>가격</th><th>오늘</th><th>5일</th><th>20일</th><th>60일</th><th>거래대금<br>20일÷60일</th><th>하루 평균</th><th>20일선</th></tr></thead><tbody>${L.map(r=>`<tr><td>${esc(r.th)}</td><td><b>${esc(r.n)}</b>${r.sig.length?' <span class="tag okfit">신호</span>':""}${r.more?`<div class="muted" style="font-size:12px">비슷한 ETF ${r.more}개</div>`:""}</td><td class="num">${fmt(r.p,"KR")}</td><td class="num">${pct(r.chg)}</td><td class="num">${pct(r.r5)}</td><td class="num">${pct(r.r20)}</td><td class="num">${pct(r.r60)}</td><td class="num">${r.fl?r.fl.toFixed(2)+"배":"—"}</td><td class="num">${r.v20.toLocaleString()}억</td><td>${r.up20?"위":"아래"}</td></tr>`).join("")}</tbody></table></div>`;
+  const ix=E.rows.filter(r=>r.k==="지수"),se=E.rows.filter(r=>r.k!=="지수").sort((a,b)=>(b.r20??-99)-(a.r20??-99));
+  h+=tb(ix.slice(0,15),`지수 ETF <span class="cnt">거래대금 큰 순</span>`)+tb(se,`업종 ETF <span class="cnt">20일 동안 많이 오른 순 · ${se.length}개 · 많이 올랐다고 추천은 아니에요</span>`);
+  if(X){const H=X.hold;h+=`<details class="more"><summary>ETF 시험 ${X.tried}가지 결과 보기</summary><div class="note">왕복 비용 0.2%, 동시에 3개까지. 코스피200 ETF를 사서 그냥 들고 있었다면 2017~2021년 ${sg(H["옛날"].total)}%, 그 뒤 지금까지 ${sg(H["최근"].total)}%였고, 가장 많이 줄었을 때가 ${sg(H["옛날"].mdd)}%, ${sg(H["최근"].mdd)}%였어요.</div><div class="tw"><table class="etft1"><thead><tr><th>규칙</th><th>옛날 횟수</th><th>한 번 평균</th><th>가장 줄었을 때</th><th>최근 횟수</th><th>한 번 평균</th><th>가장 줄었을 때</th><th>못 넘은 기준</th></tr></thead><tbody>${X.table.map(r=>`<tr><td>${esc(r[0])}</td><td class="num">${r[1]}</td><td class="num">${sg(r[2],2)}%</td><td class="num">${sg(r[3])}%</td><td class="num">${r[4]}</td><td class="num">${sg(r[5],2)}%</td><td class="num">${sg(r[6])}%</td><td>${r[7].length?esc(r[7].join(", ")):"<b>통과</b>"}</td></tr>`).join("")}</tbody></table></div></details>`;
+   if(X.inv)h+=`<details class="more"><summary>인버스 시험 ${X.inv.tried}가지 결과 보기</summary><div class="note">코스피200 인버스 1배, 왕복 비용 0.2%. 그냥 들고 있었다면 2016~2021년 ${sg(X.inv.hold["옛날"])}%, 그 뒤 지금까지 ${sg(X.inv.hold["최근"])}%였어요.</div><div class="tw"><table class="etft1"><thead><tr><th>사는 때 → 파는 때</th><th>옛날 횟수</th><th>한 번 평균</th><th>최근 횟수</th><th>한 번 평균</th><th>2026년 횟수</th><th>한 번 평균</th></tr></thead><tbody>${X.inv.table.map(r=>`<tr><td>${esc(r[0])}</td><td class="num">${r[1]}</td><td class="num">${sg(r[2],2)}%</td><td class="num">${r[3]}</td><td class="num">${sg(r[4],2)}%</td><td class="num">${r[5]}</td><td class="num">${r[6]==null?"—":sg(r[6],2)+"%"}</td></tr>`).join("")}</tbody></table></div></details>`}
+  $("#etf").innerHTML=h;
+}
 function renderPre(){
   const L=D.pre||[];
-  let h=`<div class="note"><b>내일 볼 종목</b> = 2위 규칙(종가 신호)의 자리에 가까이 왔고, 오늘 오르는 힘이 모자랐던 종목이에요. 1년 최고가의 90% 이상까지 왔고 최근 20일은 쉬는 중이에요. 미리 사지 말고, 내일 2% 넘게 오르면서 거래대금이 1.5배로 늘고 함께 움직이는 종목들도 같이 오르는지만 보세요. 하루에 이미 10% 넘게 올랐으면 늦은 것으로 보고 사지 않아요. 오늘 함께 오른 종목이 먼저, 그다음은 평소 거래대금이 큰 순이에요. ETF는 넣지 않아요.</div>`;
+  let h=`<div class="note"><b>내일 볼 종목</b> = 2위 규칙(종가 신호)의 자리에 가까이 왔고, 오늘 오르는 힘이 모자랐던 종목이에요. 1년 최고가의 90% 이상까지 왔고 최근 20일은 쉬는 중이에요. 미리 사지 말고, 내일 2% 넘게 오르면서 거래대금이 1.5배로 늘고 함께 움직이는 종목들도 같이 오르는지만 보세요. 하루에 이미 10% 넘게 올랐으면 늦은 것으로 보고 사지 않아요. 오늘 함께 오른 종목이 먼저, 그다음은 평소 거래대금이 큰 순이에요. ETF는 <a href="#" data-go="etf">지수·업종 ETF</a>에 따로 있어요.</div>`;
   h+=L.length?`<div class="grid">${L.map((p,i)=>`<div class="sl-row" data-c="${esc(p.code)}"><div class="row"><span><b class="rank">${i+1}</b><b>${esc(p.name)}</b> <span class="muted">${esc(p.sector||"")}</span></span><span class="num">${fmt(p.price,p.market)} ${pct(p.chg)}</span></div>
 <div class="act">${(p.why||[]).map(esc).join(" · ")}</div><div class="act"><b>내일 이 값 위면 관심</b>${fmt(p.go,p.market)}</div></div>`).join("")}</div>`:`<div class="empty">지금은 해당하는 종목이 없어요</div>`;
   $("#pre").innerHTML=h;
@@ -667,7 +697,7 @@ function renderBuy(){
   let h=`<div class="note"><b>추천 순서는 오늘 거래대금이 큰 순</b>이에요. 5년 시험에서 쓴 방식 그대로예요. 시장 단계, 업종 강도, 돈의 흐름 점수는 참고로만 적어요.${T?` 이 규칙 ${nUse()}개를 함께 썼을 때 5년 결과는 ${sg(T.total)}%, 가장 많이 줄었을 때 ${sg(T.mdd)}%였어요. 최근 1년은 ${sg(T1.total)}%라 요즘은 잘 맞지 않았어요.`:""}</div>
 <h2>오늘의 추천 <span class="cnt">${P.length}개 · ${esc(D.generated)}</span></h2>`;
   h+=P.length?`<div class="grid">${P.map((s,i)=>{const g=s.signals.filter(x=>x.passed)[0];return `<div class="card alert buy click" data-c="${esc(s.code)}">${head(s)}<div class="reason">${i+1}번째 · ${s.combo.why_b.map(esc).join(" · ")}</div>${chart(s,{h:150,n:60,levels:g.morning?[]:[{y:g.stop,c:"var(--down)",t:"손절"},{y:g.target,c:"var(--up)",t:"익절"}]})}${consensus(s)}${s.signals.map(x=>sigBlock(s,x)).join("")}</div>`}).join("")}</div>`:`<div class="empty">오늘은 조건을 모두 갖춘 종목이 없어요. 신호는 한 달에 몇 번만 나와요.</div>`;
-  h+=boldPanel(true);
+  h+=etfPanel()+boldPanel(true);
   if(ref.length)h+=`<h2>참고 <span class="cnt">나머지 규칙 신호 ${ref.length}개 · 시험에서 버티지 못해 추천하지 않아요</span></h2><div class="note">${ref.slice(0,40).map(s=>`<a href="#" data-c="${esc(s.code)}">${esc(s.name)}</a> (${esc(s.signals[0].short)})`).join(" · ")}</div>`;
   $("#buy").innerHTML=h;
 }
@@ -824,7 +854,7 @@ function showTab(t){const row=document.querySelector(`#subnav button[data-t="${t
   document.querySelectorAll("section").forEach(x=>x.classList.toggle("on",x.id===t));balance();if(t==="news"||t==="hist"){scrollTo(0,0);fitBox()}}
 function render(){
   $("#gen").textContent=`${D.generated} 갱신`;
-  renderToday();renderNews();loadNews();renderBuy();renderMoney();renderPre();renderSell();renderHist();renderFav();renderSec();renderStyle();renderDisc();renderAll();renderMap();render27();renderRank();renderRules();renderStudy();renderBasic();renderSupply();
+  renderToday();renderNews();loadNews();renderBuy();renderMoney();renderPre();renderEtf();renderSell();renderHist();renderFav();renderSec();renderStyle();renderDisc();renderAll();renderMap();render27();renderRank();renderRules();renderStudy();renderBasic();renderSupply();
   showTab(fav.list().length?"fav":"today");
   $("#foot").innerHTML=`${D.errors.length?`<details><summary>데이터 오류 ${D.errors.length}건</summary><ul>${D.errors.map(e=>`<li>${esc(e)}</li>`).join("")}</ul></details>`:""}
 <p>이 페이지는 정해 둔 규칙이 충족됐는지만 보여줍니다. 매수·매도 결정과 결과는 본인 책임이에요. 과거 성과는 미래 수익을 보장하지 않습니다.</p>

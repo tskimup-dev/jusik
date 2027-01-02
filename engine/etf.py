@@ -45,34 +45,39 @@ def theme(name):
     return next((t for t, w in THEMES if re.search(w, body, re.I)), "그 밖의 업종")
 
 
-RULES = {"etf_fri": {"name": "금요일 ETF", "kind": "단타", "why": "금요일 · 60일 최고가 넘음 · +2% 이상", "sell": "다음 거래일 아침 시가에 전부 팔기"},
-         "etf_sw": {"name": "ETF 스윙", "kind": "스윙", "why": "1년 최고가의 93% 이상 · 20일 쉬었다가 +2~10% · 거래대금 1.5배 · 윗꼬리 2% 이하", "sell": "−10% 손절 · +20% 익절 · 길어도 20거래일"}}
-LAB = {"etf_fri": "금요일 60일 새 고점 +2% → 다음 날 아침", "etf_sw": "종목 스윙 규칙 그대로"}
+RULES = {"etf_hi": {"name": "ETF 새 고점", "kind": "스윙", "why": "최근 60일 최고가를 넘음 · 거래대금 평소의 1.5배 이상 · 오늘 +1% 이상", "sell": "−7% 손절 · +14% 익절 · 길어도 5거래일"}}
+LAB = {"etf_hi": "60일 새 고점+거래대금 1.5배 → 5일"}
+# 시장이 나쁠 때 보는 인버스(1배)만. 2배 인버스는 예탁금·사전교육 조건이 있어 뺌
+INV = {"코스피200": ("069500", "114800", "KODEX 인버스"), "코스닥150": ("229200", "251340", "KODEX 코스닥150선물인버스")}
 
 
-def signals(b, friday):
+def signals(b):
     """마지막 봉 = 오늘. 시험(etf_lab)과 같은 조건"""
     if len(b) < 71:
         return []
-    x, past = b[-1], b[:-1][-250:]
+    x, past = b[-1], b[:-1]
     chg, avg = x["c"] / b[-2]["c"] - 1, sum(y["c"] * y["v"] for y in b[-21:-1]) / 20
-    if avg <= 0 or sum(y["c"] * y["v"] for y in b[-20:]) / 20 < 1e9 or abs(chg) >= .29:
+    if avg <= 0 or sum(y["c"] * y["v"] for y in b[-20:]) / 20 < 1e9:
         return []
-    top, t20, t60 = (max(y["h"] for y in past[-n:]) for n in (250, 20, 60))
+    return ["etf_hi"] if x["c"] > max(y["h"] for y in past[-60:]) and x["c"] * x["v"] / avg >= 1.5 and .01 <= chg < .29 else []
+
+
+def inverse(bars_of):
+    """시장이 나쁜지와 인버스 가격 (관찰용, 추천 아님). 나쁨 = 지수 ETF가 20일선 아래이고 20일선이 60일선 아래"""
     out = []
-    if friday and x["c"] > t60 and chg >= .02:
-        out.append("etf_fri")
-    if x["c"] / top >= .93 and t20 < top * .999 and x["c"] > x["o"] and (x["h"] - x["c"]) / x["c"] <= .02 and x["c"] * x["v"] / avg >= 1.5 and .02 <= chg < .10:
-        out.append("etf_sw")
+    for name, (base, inv, title) in INV.items():
+        c, v = [x["c"] for x in bars_of.get(base) or []], [x["c"] for x in bars_of.get(inv) or []]
+        if len(c) < 61 or len(v) < 21:
+            continue
+        m20, m60 = sum(c[-20:]) / 20, sum(c[-60:]) / 60
+        g = lambda z, n: round((z[-1] / z[-1 - n] - 1) * 100, 2)  # noqa: E731
+        out.append({"k": name, "bad": c[-1] < m20 < m60, "under": c[-1] < m20, "r5": g(c, 5), "r20": g(c, 20), "code": inv, "n": title, "p": v[-1], "chg": g(v, 1), "i5": g(v, 5), "i20": g(v, 20)})
     return out
 
 
 def board(bars_of, items, day):
     """화면용 ETF 판. bars_of = {코드: 일봉}, day = 기준일. 거의 같은 ETF(상관 0.97↑)는 거래대금이 가장 큰 하나로 묶음"""
-    import time
-
     import numpy as np
-    friday = time.strptime(str(day), "%Y%m%d").tm_wday == 4
     use = []
     for it in items:
         b = bars_of.get(it["code"]) or []
@@ -104,8 +109,8 @@ def board(bars_of, items, day):
         v60 = sum(x["c"] * x["v"] for x in b[-60:]) / len(b[-60:])
         prev20 = sum(x["c"] * x["v"] for x in b[-21:-1]) / 20
         rows.append({"c": it["code"], "n": it["name"], "k": it["kind"], "th": theme(it["name"]), "p": c[-1], "chg": ago(1), "r5": ago(5), "r20": ago(20), "r60": ago(60), "v20": round(v20 / 1e8), "tm": round(c[-1] * b[-1]["v"] / prev20, 2) if prev20 else None,
-                     "fl": round(v20 / v60, 2) if v60 and len(b) >= 60 else None, "up20": c[-1] > sum(c[-20:]) / 20, "near": round(c[-1] / max(x["h"] for x in b[-250:]) * 100, 1), "sig": signals(b, friday), "same": same[:4], "more": len(same), "s": c[-30:]})
-    return {"day": str(day), "friday": friday, "rows": rows, "rep": {k: v for k, v in rep.items() if k != v}, "rules": RULES, "seen": len(items), "live": len(use)}
+                     "fl": round(v20 / v60, 2) if v60 and len(b) >= 60 else None, "up20": c[-1] > sum(c[-20:]) / 20, "near": round(c[-1] / max(x["h"] for x in b[-250:]) * 100, 1), "sig": signals(b), "same": same[:4], "more": len(same), "s": c[-30:]})
+    return {"day": str(day), "inv": inverse(bars_of), "rows": rows, "rep": {k: v for k, v in rep.items() if k != v}, "rules": RULES, "seen": len(items), "live": len(use)}
 
 
 def today(day, workers=4, most=200):
@@ -120,8 +125,9 @@ def today(day, workers=4, most=200):
             return x["code"], data.naver_daily(x["code"], 270)
         except Exception:  # noqa: BLE001
             return x["code"], []
+    need = items + [{"code": k} for v in INV.values() for k in v[:2] if all(k != x["code"] for x in items)]
     with ThreadPoolExecutor(workers) as ex:
-        return board(dict(ex.map(one, items)), items, day)
+        return board(dict(ex.map(one, need)), items, day)
 
 
 def demo(day):
@@ -140,5 +146,6 @@ def demo(day):
     R = board(out, items, day)
     for r in R["rows"]:
         if r["c"] in ("DE0003", "DE0010"):
-            r["sig"] = ["etf_sw"]
+            r["sig"] = ["etf_hi"]
+    R["inv"] = [{"k": "코스피200", "bad": True, "under": True, "r5": -2.1, "r20": -6.3, "code": "114800", "n": "데모 인버스", "p": 4200, "chg": .8, "i5": 2.0, "i20": 5.9}, {"k": "코스닥150", "bad": False, "under": False, "r5": 1.2, "r20": 3.3, "code": "251340", "n": "데모 코스닥150 인버스", "p": 3100, "chg": -.5, "i5": -1.3, "i20": -3.6}]
     return R
