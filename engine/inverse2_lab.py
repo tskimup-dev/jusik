@@ -72,8 +72,9 @@ def main():
         fake = [{w: run(rg.random(T) < np.nanmean(sig), e, *W[w]) for w in ("옛날", "최근")} for sig in S.values() for e in EXITS.values()]
         worst = lambda x: min(x["옛날"]["avg"], x["최근"]["avg"]) if min(x["옛날"]["n"], x["최근"]["n"]) >= 30 else -99.  # noqa: E731
         rows.sort(key=lambda x: -worst(x))
-        k = "하락 추세 + 어젯밤 미국 −1% 이하"      # 고른 뒤 덧붙임: 실제 주문은 익절 +10%도 함께 걸리므로 그때의 결과
-        res[nm + " 실제 주문 방식(3일·−5%·+10%)"] = {w: run(np.nan_to_num(S[k]).astype(bool), dict(hold=3, sl=.05, tp=.10), a, b) for w, (a, b) in W.items()}
+        k = "하락 추세 + 어젯밤 미국 −1% 이하"      # 고른 뒤 덧붙임: 실제 주문은 익절도 함께 걸리므로 +10·15·20% 일 때의 결과 (익절이 좁으면 드문 폭락의 이익이 잘림)
+        for q in (.10, .15, .20):
+            res[f"{nm} 실제 주문 방식(3일·−5%·+{q * 100:.0f}%)"] = {w: run(np.nan_to_num(S[k]).astype(bool), dict(hold=3, sl=.05, tp=q), a, b) for w, (a, b) in W.items()}
         res[nm] = {"표": rows, "가짜에서 고른 값": round(max(map(worst, fake)), 2), "지금": {"날": D[-1], **{k: bool(v[-1]) for k, v in S.items()}}}
         for x in rows[:8]:
             say(nm, x["사는 때"], "→", x["파는 때"], [(x[w]["n"], x[w]["win"], x[w]["avg"], x[w]["total"], x[w]["mdd"]) for w in W])
