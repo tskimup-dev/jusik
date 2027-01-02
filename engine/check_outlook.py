@@ -1,4 +1,4 @@
-"""content/outlook.json ('2027 흐름' 화면 자료) 검사. 매주 조사 뒤 올리기 전에 실행:  python engine/check_outlook.py
+"""content/outlook.json ('2027 흐름')과 content/month.json ('이달의 지도·정책') 검사. 매주 조사 뒤 올리기 전에 실행:  python engine/check_outlook.py
 틀린 곳이 하나라도 있으면 1로 끝남 → 그때는 올리지 않음."""
 import json
 import re
@@ -65,9 +65,53 @@ def check(O, sectors, today=None):
     return bad
 
 
+def check_month(M, sectors, today=None):
+    """content/month.json ('이달의 지도·정책' 화면 자료) 검사"""
+    bad, today = [], today or date.today().isoformat()
+
+    def need(ok, msg):
+        if not ok:
+            bad.append("이달의 지도 " + msg)
+
+    def text(x, where, n=300):
+        need(isinstance(x, str) and 0 < len(x.strip()) <= n and not re.search(r"<\s*/?\s*[a-zA-Z]|javascript:", x), f"{where}: 글이 비었거나 너무 길거나 태그가 있음")
+    day = lambda d: bool(re.fullmatch(r"\d{4}-\d\d-\d\d", str(d)))  # noqa: E731
+    need(set(M) == {"checked", "until", "title", "alert", "war", "sobo", "policy", "days", "view", "src"}, "항목 이름이 다름")
+    if bad:
+        return bad
+    S = M["src"]
+    ref = lambda L, w: need(bool(L) and all(type(i) is int and 0 <= i < len(S) for i in L), f"{w}: 출처 번호")  # noqa: E731
+    need(day(M["checked"]) and M["checked"] <= today and day(M["until"]) and M["until"] >= M["checked"], "날짜")
+    need(M["alert"] is None or day(M["alert"]["until"]), "alert 날짜 (알릴 것이 없으면 null)")
+    if M["alert"]:
+        text(M["alert"]["t"], "alert.t"), text(M["alert"]["s"], "alert.s")
+    for x in M["war"]["now"]:
+        text(x, "war.now")
+    for a, b in M["war"]["ifs"]:
+        text(a, "war.ifs"), text(b, "war.ifs")
+    ref(M["war"]["src"], "war")
+    for k, keys in (("sobo", ("k", "why", "bad")), ("policy", ("k", "st", "when", "say"))):
+        need(3 <= len(M[k]) <= 12, f"{k}: 3~12개")
+        for x in M[k]:
+            for q in keys:
+                text(x.get(q), f"{k} {x.get('k')}.{q}")
+            need(bool(x.get("sec")) and all(s in sectors for s in x["sec"]), f"{k} {x.get('k')}: 없는 업종 이름 {[s for s in x.get('sec') or [] if s not in sectors]}")
+            ref(x.get("src"), f"{k} {x.get('k')}")
+    need([c[0] for c in M["days"]] == sorted(c[0] for c in M["days"]) and all(len(c) == 4 and day(c[0]) for c in M["days"]), "days: 날짜 순서와 형식")
+    for v in M["view"]:
+        text(v[0], "view"), text(v[1], "view"), ref([v[2]], "view")
+    for i, x in enumerate(S):
+        text(x.get("t"), f"src[{i}].t", 120), text(x.get("o"), f"src[{i}].o", 60)
+        need(bool(re.match(r"https?://[^\s\"'<>]+$", str(x.get("u")))), f"src[{i}].u: 주소가 아님")
+    return bad
+
+
 if __name__ == "__main__":
     O = json.loads((root / "content/outlook.json").read_text(encoding="utf-8"))
     names = set(json.loads((root / "lab/sector_map.json").read_text(encoding="utf-8"))["map"].values())
     bad = check(O, names)
+    M = root / "content/month.json"
+    if M.exists():
+        bad += check_month(json.loads(M.read_text(encoding="utf-8")), names)
     print("\n".join("틀림: " + b for b in bad) or f"통과 · 조사일 {O['checked']} · 분야 {len(O['ind'])}개 · 일정 {len(O['cal'])}개 · 출처 {len(O['src'])}개")
     sys.exit(bool(bad))

@@ -4,13 +4,14 @@
 성적은 lab/rank_result.json 에서 읽음. 자료를 일부러 흔든 12번 중 9번 이상 버틴 1·2위만 추천과 매매에 쓰고, 3~6위는 '참고'로만 둠.
 
   entry(B, i) → None 또는 {"stop","target","note", "need": {"rank":…, "nsec":…}}
-  need 가 있으면 그날 시장 전체를 봐야 아는 조건(거래대금 순위, 같은 업종 동반 상승)이 남았다는 뜻 → confirm() 으로 마무리
+  need 가 있으면 그날 시장 전체를 봐야 아는 조건(거래대금 순위, 함께 오른 종목 수)이 남았다는 뜻 → confirm() 으로 마무리
 """
 import time
 
 YT = "https://www.youtube.com/watch?v="
 MINVAL = 1e9          # 20일 평균 거래대금 10억 이상
 UP5, TOP100 = .05, 100
+LATE = .10            # 스윙: 오늘 이만큼 넘게 오른 종목은 늦은 것으로 보고 안 삼 (2027-01-02 combine_lab: 두 기간 모두 나아짐)
 
 
 def _day(d):
@@ -61,26 +62,26 @@ class Friday(Strategy):
     exit = {"morning": True}
     videos = [("대왕개미 홍인기 · 단타를 다시 시작한다면", YT + "UCSLIOFpWmk")]
     rules = ["금요일에만 봄", "종가가 최근 60일 최고가를 넘음", "오늘 5% 이상 상승", "거래대금 순위 50위 안",
-             "같은 업종에서 거래대금 100위 안이면서 5% 이상 오른 종목이 3개 이상(자기 포함)",
+             "함께 움직이는 종목 가운데 거래대금 100위 안이면서 5% 이상 오른 것이 3개 이상(자기 포함)",
              "금요일 종가에 사서 다음 거래일 아침 시가에 전부 판다"]
 
     def entry(self, B, i):
         f = facts(B, i)
         if not liquid(f) or time.strptime(_day(B["bars"][i]["d"]), "%Y%m%d").tm_wday != 4 or f["chg"] < .05 or B["c"][i] <= f["hi60"]:
             return None
-        return {"stop": B["c"][i] * .9, "target": None, "need": {"rank": 50, "nsec": 3}, "note": f"금요일에 {f['chg'] * 100:.1f}% 오르며 60일 최고가를 넘음"}
+        return {"stop": B["c"][i] * .9, "target": None, "need": {"rank": 50, "peer": 3}, "note": f"금요일에 {f['chg'] * 100:.1f}% 오르며 60일 최고가를 넘음"}
 
 
 class CloseAB(Strategy):
     key, short, rank = "close_ab", "종가 신호", 2
     name = "종가 신호 A+B (쉬었다가 1년 최고가에 다시 다가서는 날)"
-    source = "침착해 · 신정재 · 홍인기 + 업종 동반"
+    source = "침착해 · 신정재 · 홍인기 + 동반 상승"
     fit_why = "장 끝날 때 한 번 사고, 손절은 증권사 자동 주문에 맡겨요"
     exit = {"sl": 10, "tp": 20, "hold": 20}
     videos = [("부자회사원 · 신고가 돌파 직장인", YT + "aIEKQ-92EhQ"), ("대왕개미 홍인기", YT + "UCSLIOFpWmk")]
     rules = ["1년 최고가의 93% 이상까지 올라옴 (A등급은 95%)", "최근 20일 동안은 1년 최고가를 찍지 않고 쉬었음",
-             "오늘 2% 이상 오르고 시가보다 높게, 윗꼬리 2% 이하로 마감 (A등급은 1%)", "거래대금이 최근 20일 평균의 1.5배 이상 (A등급은 2배)",
-             "거래대금 순위 50위 안", "같은 업종 동반 상승 2종목 이상 (A등급은 3종목)",
+             "오늘 2% 이상 10% 미만으로 오르고 시가보다 높게, 윗꼬리 2% 이하로 마감 (A등급은 1%). 이미 10% 넘게 오른 날은 사지 않음", "거래대금이 최근 20일 평균의 1.5배 이상 (A등급은 2배)",
+             "거래대금 순위 50위 안", "함께 움직이는 종목 2개 이상이 같이 오름 (A등급은 3개)",
              "종가에 사서 −10% 손절, +20% 익절, 늦어도 20거래일째 종가에 정리"]
 
     def entry(self, B, i):
@@ -88,10 +89,10 @@ class CloseAB(Strategy):
         if not liquid(f) or not f["hi250"]:
             return None
         near = B["c"][i] / f["hi250"]
-        if near < .93 or f["hi20"] >= f["hi250"] * .999 or not f["up"] or f["wick"] > .02 or f["vr"] < 1.5 or f["chg"] < .02:
+        if near < .93 or f["hi20"] >= f["hi250"] * .999 or not f["up"] or f["wick"] > .02 or f["vr"] < 1.5 or not .02 <= f["chg"] < LATE:
             return None
         strict = near >= .95 and f["wick"] <= .01 and f["vr"] >= 2
-        return {"stop": B["c"][i] * .9, "target": B["c"][i] * 1.2, "need": {"rank": 50, "nsec": 2}, "strict": strict,
+        return {"stop": B["c"][i] * .9, "target": B["c"][i] * 1.2, "need": {"rank": 50, "peer": 2}, "strict": strict,
                 "note": f"1년 최고가의 {near * 100:.0f}% · 거래대금 {f['vr']:.1f}배"}
 
 
@@ -185,10 +186,11 @@ PASSED = [s.key for s in ALL if s.passed]
 
 
 # ---------------- 시장 전체를 봐야 아는 조건 ----------------
-def market_ctx(rows, sector):
-    """rows {코드: (날짜, 종가×거래량, 등락률, 1년 신고가인지)}, sector {코드: 업종} → 거래대금 순위와 업종 동반 상승 수 (시험과 같은 식)"""
+def market_ctx(rows, sector, friends=None):
+    """rows {코드: (날짜, 종가×거래량, 등락률, 1년 신고가인지)}, sector {코드: 업종} → 거래대금 순위와 동반 상승 수 (시험과 같은 식)
+    friends {코드: [함께 움직이는 종목]} 이 있으면 동반 수를 그것으로 세고, 없으면 업종으로 대신함"""
     if not rows:
-        return {"day": None, "rank": {}, "nsec": {}, "nh": {}, "hot": []}
+        return {"day": None, "rank": {}, "nsec": {}, "npeer": {}, "pals": {}, "by": "업종", "nh": {}, "hot": []}
     day = max(x[0] for x in rows.values())
     cur = {k: x[1:3] for k, x in rows.items() if x[0] == day and x[1] > 0}
     high = {}
@@ -202,15 +204,22 @@ def market_ctx(rows, sector):
         s = sector.get(k)
         if s and s != "미분류" and cur[k][1] >= UP5:
             cnt.setdefault(s, []).append(k)
-    return {"day": day, "rank": rank, "nsec": {k: len(cnt.get(sector.get(k), [])) for k in cur}, "nh": {k: high.get(sector.get(k), 0) for k in cur},
+    act = {k for k in order[:TOP100] if cur[k][1] >= UP5}
+    nsec = {k: len(cnt.get(sector.get(k), [])) for k in cur}
+    pals = {k: [x for x in friends.get(k, []) if x in act] for k in cur} if friends else {}
+    npeer = {k: len(pals[k]) + (k in act) for k in cur} if friends else nsec
+    return {"npeer": npeer, "pals": pals, "by": "친구" if friends else "업종", "day": day, "rank": rank, "nsec": {k: len(cnt.get(sector.get(k), [])) for k in cur}, "nh": {k: high.get(sector.get(k), 0) for k in cur},
             "hot": sorted(([s, v] for s, v in cnt.items() if len(v) >= 2), key=lambda x: (-len(x[1]), rank[x[1][0]]))}
 
 
 def confirm(need, code, ctx):
     """남은 조건 확인 → (맞음, 설명)"""
     r, n, h = ctx["rank"].get(code), ctx["nsec"].get(code, 0), (ctx.get("nh") or {}).get(code, 0)
-    if r is None or r >= need.get("rank", 10 ** 9) or n < need.get("nsec", 0) or h < need.get("nh", 0):
+    m = (ctx.get("npeer") or ctx["nsec"]).get(code, 0)
+    if r is None or r >= need.get("rank", 10 ** 9) or n < need.get("nsec", 0) or h < need.get("nh", 0) or m < need.get("peer", 0):
         return False, ""
+    if need.get("peer"):
+        return True, f"거래대금 {r + 1}위 · 함께 움직이는 종목 {m}개 동반 상승"
     return True, f"거래대금 {r + 1}위 · " + (f"같은 업종 신고가 {h}종목" if need.get("nh") else f"같은 업종 {n}종목 동반 상승")
 
 

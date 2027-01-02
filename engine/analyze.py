@@ -161,12 +161,12 @@ def settle(out, ctx):
         ok, why = confirm(g["need"], out["code"], ctx)
         if not ok:
             continue
-        if g["key"] == "close_ab" and g["grade"] == "A" and ctx["nsec"].get(out["code"], 0) < 3:
+        if g["key"] == "close_ab" and g["grade"] == "A" and ctx["npeer"].get(out["code"], 0) < 3:
             g["grade"] = "B"
         g["reasons"] = [why] + g["reasons"]
         keep.append(g)
     out["signals"] = sorted(out["signals"] + keep, key=lambda g: g["rank"])
-    out["val_rank"], out["nsec"] = ctx["rank"].get(out["code"]), ctx["nsec"].get(out["code"], 0)
+    out["val_rank"], out["nsec"], out["npeer"] = ctx["rank"].get(out["code"]), ctx["nsec"].get(out["code"], 0), ctx["npeer"].get(out["code"], 0)
     levels(out)
     return out
 

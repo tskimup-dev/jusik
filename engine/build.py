@@ -23,9 +23,10 @@ import data  # noqa: E402
 import universe  # noqa: E402
 import extra  # noqa: E402
 import news  # noqa: E402
-from analyze import analyze, settle, strategy_catalog  # noqa: E402
+from analyze import ETF_WORDS, analyze, settle, strategy_catalog  # noqa: E402
 from ind import prepare, regime  # noqa: E402
 import rotation  # noqa: E402
+import peers  # noqa: E402
 import events  # noqa: E402
 import reading  # noqa: E402
 import supply  # noqa: E402
@@ -255,12 +256,12 @@ def pre_board(stocks, ctx):
     out = []
     for s in stocks:
         p = s.get("pre")
-        if not p or any(g["passed"] for g in s["signals"]):
+        if not p or any(g["passed"] for g in s["signals"]) or s["name"].upper().startswith(ETF_WORDS):
             s["pre"] = None
             continue
-        n = ctx["nsec"].get(s["code"], 0)
+        n = ctx["npeer"].get(s["code"], 0)
         if n >= 2:
-            p["why"].append(f"오늘 같은 업종 {n}종목이 함께 올라요")
+            p["why"].append(f"오늘 함께 움직이는 종목 {n}개가 같이 올라요")
         if s.get("krx_warn"):
             p["why"].append(f"⚠ 거래소 {s['krx_warn']['level']}")
         p["nsec"] = n
@@ -420,7 +421,7 @@ def combo_scores(stocks, sec_rank=None, phase=None):
         why = []
         if ok:
             why.append(f"거래대금 {rk + 1}위" if rk is not None else "거래대금 순위 모름")
-            why.append(f"같은 업종 {s.get('nsec', 0)}종목 동반 상승")
+            why.append(f"함께 움직이는 종목 {s.get('npeer', 0)}개 동반 상승")
             if len(ok) > 1:
                 why.append("함께 맞은 규칙: " + ", ".join(g["short"] for g in ok[1:]))
             z = zone.get((m, s.get("sector")))
@@ -439,7 +440,7 @@ def slim(s):
         return s
     v = s.get("virt") or {}
     out = {k: s[k] for k in ("code", "name", "market", "date", "price", "chg", "regime", "above200", "atr", "adr", "signals", "buy_level",
-                             "pre", "tier", "light", "val_rank", "nsec", "source", "tags", "consensus", "sector", "industry", "money", "combo", "fs", "data_bad")
+                             "pre", "tier", "light", "val_rank", "nsec", "npeer", "pals", "source", "tags", "consensus", "sector", "industry", "money", "combo", "fs", "data_bad")
            if k in s}
     out["virt"] = {"score": v.get("score", 0), "level": v.get("level", ""),
                    "items": [{"rule": i.get("rule"), "hit": True} for i in v.get("items", []) if i.get("hit")][:6]}
@@ -509,6 +510,25 @@ def load_json(name):
     except Exception as e:  # noqa: BLE001
         print(f"[자료] {name} 못 읽음: {type(e).__name__}")
         return None
+
+
+def load_better():
+    """2027-01-02 규칙 보강 전후 비교 (combine_lab·improve_lab·review_lab 에서 화면에 쓰는 것만)"""
+    c, i, r = (load_json(f"lab/{n}_result.json") for n in ("combine", "improve", "review"))
+    if not c or not c.get("고른 것"):
+        return None
+    keep = lambda x: {k: x[k] for k in ("이름", "옛날", "최근", "최근 1년", "네 토막 샤프", "흔들기", "통과") if k in x}  # noqa: E731
+    by = {x["이름"]: x for x in c["표"]}
+    fail = [{"n": x["이름"], "a": x["옛날"], "b": x["최근"]} for x in (i or {}).get("새 규칙", [])] if i else []
+    return {"at": c["at"], "span": c["기간"], "pick": c["고른 것"], "grid": c["친구 종목 숫자 바꿔도 나음"], "old": keep(by["원래"]), "new": keep(by[c["고른 것"]]), "cmp": {k: {"y": sorted(v["해마다"].items()), "line": v["선"], "rule": v["규칙마다"]} for k, v in c["비교"].items()},
+            "late": (i or {}).get("이미 많이 오른 정도"), "crowd": (i or {}).get("쏠림과 소외"), "miss": (i or {}).get("놓친 종목"), "shock": (i or {}).get("충격"), "fresh": fail,
+            "diag": {k: v for k, v in ((r or {}).get("진단") or {}).items() if k != "다시 뽑은 1년"}, "tried": [{"g": x["제안"], "n": x["이름"], "a": x["옛날"], "b": x["최근"], "ok": x["통과"]} for x in (r or {}).get("제안", [])]}
+
+
+def load_season():
+    """업종 지도 시험 결과에서 화면에 쓰는 것만"""
+    d = load_json("lab/season_result.json")
+    return {k: d[k] for k in ("at", "1월·7월", "충격") if k in d} if d else None
 
 
 def load_lab():
@@ -651,7 +671,7 @@ def main():
     if not demo:
         try:
             kr_codes = sorted({x["code"] for x in items if not x.get("_scan")
-                               and x.get("market", "KR") == "KR" and re.fullmatch(r"\d{6}", str(x["code"]))})
+                               and x.get("market", "KR") == "KR" and re.fullmatch(r"\d[0-9A-Z]{5}", str(x["code"]))})
             for code, v in universe.kr_sectors(print, kr_codes).items():
                 sec_map.setdefault(code, v)
         except Exception as e:  # noqa: BLE001
@@ -673,7 +693,7 @@ def main():
         """일봉 + (국내면) 네이버 종목 종합정보(밸류·컨센서스·리포트·동종업계·5일 수급)를 함께 미리 받음"""
         bars, src = data.daily(x, count)
         fund = None
-        if x.get("market", "KR") == "KR" and re.fullmatch(r"\d{6}", str(x["code"])):
+        if x.get("market", "KR") == "KR" and re.fullmatch(r"\d[0-9A-Z]{5}", str(x["code"])):
             try:
                 fund = data.kr_integration(x["code"])
             except Exception:  # noqa: BLE001
@@ -683,6 +703,7 @@ def main():
     n_light = 0
 
     stocks = []
+    friend = {}  # 함께 움직이는 종목(친구 종목) 계산 재료
     today, pieces = {}, {}  # 전 종목의 오늘 거래대금·등락률(순위용), 업종 돈의 이동 재료
     mkt_only = []  # 미국 지수 구성 종목: 섹터 강도용 재료 (사이트에 종목으로는 안 나옴)
     closes = {}  # 추천 기록 추적용: 종목별 최근 40일 종가
@@ -718,6 +739,7 @@ def main():
                 x1, x0 = bars[-1], bars[-2]
                 today[it["code"]] = (str(x1["d"]), x1["c"] * x1["v"], x1["c"] / x0["c"] - 1 if x0["c"] else 0, x1["c"] > max(b["h"] for b in bars[-251:-1]))
                 pieces[it["code"]] = rotation.piece(bars)
+                friend[it["code"]] = peers.piece(bars)
             mr = money_raw(B)
             if rs_value(mr) is not None:
                 pools[mkt]["rs"].append(rs_value(mr))
@@ -824,7 +846,16 @@ def main():
         print(f"[전체] 훑은 종목 {n_scan}개: 신호 있는 {n_scan_kept}개 자세히 + 나머지 {n_light}개 가볍게 저장")
     # 시장 전체를 봐야 아는 조건(거래대금 순위·업종 동반 상승)으로 신호 확정
     sec_of = {k: v[0] for k, v in sec_map.items()}
-    ctx = market_ctx(today, sec_of)
+    try:
+        pal = peers.table(friend, max((x[0] for x in today.values()), default=""))
+    except Exception as e:  # noqa: BLE001
+        pal = {}
+        errors.append(f"함께 움직이는 종목 계산 실패 → 업종으로 대신함: {type(e).__name__}")
+    print(f"[친구 종목] {len(pal)}개 종목, 평균 {sum(map(len, pal.values())) / max(1, len(pal)):.1f}개")
+    ctx = market_ctx(today, sec_of, pal)
+    nm_of = {x["code"]: x["name"] for x in items if x.get("market", "KR") == "KR"}
+    for x in stocks:
+        x["pals"] = [[k, nm_of.get(k, k), round(today[k][2] * 100, 1)] for k in ctx["pals"].get(x["code"], [])][:6] if x.get("signals") or x.get("maybe") or x.get("pre") else []
     for x in stocks:
         settle(x, ctx)
     mark_events(stocks, ctx["day"], demo)
@@ -916,7 +947,7 @@ def main():
         "discover": {**{c: {"label": universe.CATS[c], "items": v} for c, v in disc.items()},
                      **{"idx_" + g: {"label": g + (" (시총 상위 근사)" if g in ("코스피200", "코스닥150") else ""), "items": v}
                         for g, v in idx_groups.items()}}, "bt_summary": {}, "track": track, "live_stat": live_stat, "lab": lab, "quality": load_quality(), "rotation": rot, "leaders": led, "hot": ctx["hot"], "day": ctx["day"],
-        "tally": rotation.tally(news_now), "outlook": load_json("content/outlook.json"), "insights": load_json("content/insights.json"), "macro": mac, "acct_assumed": acct_assumed, "max_position_amt": pf.get("max_position_amt"), "catalog": strategy_catalog(), "errors": errors,
+        "tally": rotation.tally(news_now), "outlook": load_json("content/outlook.json"), "month": load_json("content/month.json"), "better": load_better(), "peers": {k: "".join(v) for k, v in pal.items()}, "peers_day": ctx["day"], "season": load_season(), "insights": load_json("content/insights.json"), "macro": mac, "acct_assumed": acct_assumed, "max_position_amt": pf.get("max_position_amt"), "catalog": strategy_catalog(), "errors": errors,
     }
     raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
     enc = encrypt(gzip.compress(raw), pw)
