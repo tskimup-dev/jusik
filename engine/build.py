@@ -539,7 +539,9 @@ def load_inverse():
     if not d:
         return None
     T = d["코스피200"]["표"]
-    return {"tried": len(T), "pass": len(d["통과"]), "hold": d["코스피200"]["그냥 보유(인버스)"], "lose": sum(r["옛날"]["avg"] <= 0 or r["최근"]["avg"] <= 0 for r in T),
+    d2 = load_json("lab/inverse2_result.json") or {}
+    real = d2.get("코스피200 실제 주문 방식(3일·−5%·+20%)")
+    return {"real": real, "more": len((d2.get("코스피200") or {}).get("표") or []), "tried": len(T), "pass": len(d["통과"]), "hold": d["코스피200"]["그냥 보유(인버스)"], "lose": sum(r["옛날"]["avg"] <= 0 or r["최근"]["avg"] <= 0 for r in T),
             "table": [[r["이름"], r["옛날"]["n"], r["옛날"]["avg"], r["최근"]["n"], r["최근"]["avg"], r["2026년"]["n"], r["2026년"]["avg"] if r["2026년"]["n"] else None] for r in T]}
 
 

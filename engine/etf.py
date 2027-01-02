@@ -62,20 +62,31 @@ def signals(b):
     return ["etf_hi"] if x["c"] > max(y["h"] for y in past[-60:]) and x["c"] * x["v"] / avg >= 1.5 and .01 <= chg < .29 else []
 
 
-def inverse(bars_of):
-    """시장이 나쁜지와 인버스 가격 (관찰용, 추천 아님). 나쁨 = 지수 ETF가 20일선 아래이고 20일선이 60일선 아래"""
-    out = []
+INVERSE = {"why": "코스피200이 하락 추세(20일선 아래, 20일선도 60일선 아래)이고 어젯밤 미국 S&P 500이 1% 넘게 내림", "sell": "−5% 손절 · +20% 익절 · 길어도 3거래일"}
+
+
+def inverse(bars_of, C=None):
+    """시장이 나쁠 때의 인버스(1배). 나쁨 = 지수 ETF가 20일선 아래이고 20일선이 60일선 아래. C = 미국 종가 {날짜: 값}
+    sig = 그날 조건이 맞음(코스피200만), next = 다음 거래일에 쓸 미국 움직임(지금까지)"""
+    import us
+    out, C = [], C or {}
+    iso = lambda d: f"{str(d)[:4]}-{str(d)[4:6]}-{str(d)[6:8]}"  # noqa: E731
     for name, (base, inv, title) in INV.items():
-        c, v = [x["c"] for x in bars_of.get(base) or []], [x["c"] for x in bars_of.get(inv) or []]
+        b, v = bars_of.get(base) or [], [x["c"] for x in bars_of.get(inv) or []]
+        c = [x["c"] for x in b]
         if len(c) < 61 or len(v) < 21:
             continue
         m20, m60 = sum(c[-20:]) / 20, sum(c[-60:]) / 60
         g = lambda z, n: round((z[-1] / z[-1 - n] - 1) * 100, 2)  # noqa: E731
-        out.append({"k": name, "bad": c[-1] < m20 < m60, "under": c[-1] < m20, "r5": g(c, 5), "r20": g(c, 20), "code": inv, "n": title, "p": v[-1], "chg": g(v, 1), "i5": g(v, 5), "i20": g(v, 20)})
+        day = iso(b[-1]["d"])
+        mv, nx = us.move(C, day, iso(b[-2]["d"])), us.move(C, "9999-12-31", day)
+        bad = c[-1] < m20 < m60
+        out.append({"k": name, "bad": bad, "under": c[-1] < m20, "r5": g(c, 5), "r20": g(c, 20), "code": inv, "n": title, "p": v[-1], "chg": g(v, 1), "i5": g(v, 5), "i20": g(v, 20), "usday": max(C) if C else None,
+                    "us": None if mv is None else round(mv * 100, 2), "next": None if nx is None else round(nx * 100, 2), "sig": bool(name == "코스피200" and bad and mv is not None and mv <= -.01)})
     return out
 
 
-def board(bars_of, items, day):
+def board(bars_of, items, day, C=None):
     """화면용 ETF 판. bars_of = {코드: 일봉}, day = 기준일. 거의 같은 ETF(상관 0.97↑)는 거래대금이 가장 큰 하나로 묶음"""
     import numpy as np
     use = []
@@ -110,7 +121,7 @@ def board(bars_of, items, day):
         prev20 = sum(x["c"] * x["v"] for x in b[-21:-1]) / 20
         rows.append({"c": it["code"], "n": it["name"], "k": it["kind"], "th": theme(it["name"]), "p": c[-1], "chg": ago(1), "r5": ago(5), "r20": ago(20), "r60": ago(60), "v20": round(v20 / 1e8), "tm": round(c[-1] * b[-1]["v"] / prev20, 2) if prev20 else None,
                      "fl": round(v20 / v60, 2) if v60 and len(b) >= 60 else None, "up20": c[-1] > sum(c[-20:]) / 20, "near": round(c[-1] / max(x["h"] for x in b[-250:]) * 100, 1), "sig": signals(b), "same": same[:4], "more": len(same), "s": c[-30:]})
-    return {"day": str(day), "inv": inverse(bars_of), "rows": rows, "rep": {k: v for k, v in rep.items() if k != v}, "rules": RULES, "seen": len(items), "live": len(use)}
+    return {"day": str(day), "inv": inverse(bars_of, C), "inv_rule": INVERSE, "rows": rows, "rep": {k: v for k, v in rep.items() if k != v}, "rules": RULES, "seen": len(items), "live": len(use)}
 
 
 def today(day, workers=4, most=200):
@@ -118,6 +129,7 @@ def today(day, workers=4, most=200):
     from concurrent.futures import ThreadPoolExecutor
 
     import data
+    import us
     items = etf_list()[:most]
 
     def one(x):
@@ -127,7 +139,7 @@ def today(day, workers=4, most=200):
             return x["code"], []
     need = items + [{"code": k} for v in INV.values() for k in v[:2] if all(k != x["code"] for x in items)]
     with ThreadPoolExecutor(workers) as ex:
-        return board(dict(ex.map(one, need)), items, day)
+        return board(dict(ex.map(one, need)), items, day, us.closes())
 
 
 def demo(day):
@@ -147,5 +159,5 @@ def demo(day):
     for r in R["rows"]:
         if r["c"] in ("DE0003", "DE0010"):
             r["sig"] = ["etf_hi"]
-    R["inv"] = [{"k": "코스피200", "bad": True, "under": True, "r5": -2.1, "r20": -6.3, "code": "114800", "n": "데모 인버스", "p": 4200, "chg": .8, "i5": 2.0, "i20": 5.9}, {"k": "코스닥150", "bad": False, "under": False, "r5": 1.2, "r20": 3.3, "code": "251340", "n": "데모 코스닥150 인버스", "p": 3100, "chg": -.5, "i5": -1.3, "i20": -3.6}]
+    R["inv"] = [{"k": "코스피200", "bad": True, "under": True, "r5": -2.1, "r20": -6.3, "code": "114800", "n": "데모 인버스", "p": 4200, "chg": .8, "i5": 2.0, "i20": 5.9, "us": -1.6, "next": -1.73, "usday": "2026-12-31", "sig": True}, {"k": "코스닥150", "bad": False, "under": False, "r5": 1.2, "r20": 3.3, "code": "251340", "n": "데모 코스닥150 인버스", "p": 3100, "chg": -.5, "i5": -1.3, "i20": -3.6, "us": -1.6, "next": -1.73, "usday": "2026-12-31", "sig": False}]
     return R
