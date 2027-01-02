@@ -449,9 +449,27 @@ def main():
     loss = [100 * (eqs[w][i - a] / eqs[w][i - a - 1] - 1) for w, (a, b) in W.items() for i in hit if a < i <= b]
     shock["코스피가 −4% 넘게 빠진 날 우리 계좌"] = {"날": len(loss), "평균": round(float(np.mean(loss)), 2) if loss else None, "가장 나쁜 날": round(min(loss), 2) if loss else None}
 
+    # ---------- 바. 차트는 똑같이 좋은데 돈이 쏠린 종목과 소외된 종목 (사용자 질문) ----------
+    chart = (near >= .93) & rest & up & (wick <= .02) & (chg >= .02)
+    days50 = np.zeros((N, T))                                 # 앞 10거래일 중 거래대금 50위 안에 든 날 수(오늘 빼고)
+    for q in range(1, 11):
+        days50 += np.nan_to_num(lag(rank < 50, q))
+    money = {"거래대금 1~50위": rank < 50, "거래대금 51~200위": (rank >= 50) & (rank < 200), "거래대금 201위 밖(소외)": rank >= 200,
+             "50위 안 + 업종 동반": (rank < 50) & (nsec0 >= 2), "50위 안 + 혼자 오름": (rank < 50) & (nsec0 < 2), "50위 밖 + 업종 동반": (rank >= 50) & (nsec0 >= 2), "50위 밖 + 혼자 오름": (rank >= 50) & (nsec0 < 2),
+             "50위 안 + 오늘 처음 몰림": (rank < 50) & (days50 == 0), "50위 안 + 1~4일 몰림": (rank < 50) & (days50 >= 1) & (days50 <= 4), "50위 안 + 5일 넘게 몰림": (rank < 50) & (days50 >= 5),
+             "평소 1.5배 미만": vr < 1.5, "평소 1.5~5배": (vr >= 1.5) & (vr < 5), "평소 5배 이상": vr >= 5}
+    crowd = {}
+    allc = collect(chart, SW)
+    for nm, g in money.items():
+        crowd[nm] = {}
+        for w, (a, b) in W.items():
+            r = np.array([t[4] for t in allc if a <= t[0] <= b and g[t[1], t[0]]])
+            crowd[nm][w] = {"신호": len(r), "승률": round(100 * float((r > 0).mean()), 1), "한 건": round(float(r.mean()), 2), "+19% 넘게 번 비율": round(100 * float((r >= 19).mean()), 1)} if len(r) else {"신호": 0}
+    say("쏠림과 소외", {k: {w: (x.get("신호"), x.get("한 건")) for w, x in d.items()} for k, d in crowd.items()})
+
     res = {"at": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()), "stocks": N, "기간": {w: [D[a], D[b]] for w, (a, b) in W.items()}, "원래": {w: slim(s) for w, s in base.items()},
            "규칙마다": {n: {w: slim(s) for w, s in both(t).items()} for n, t in (("friday", Fr), ("close_ab", Ab))},
-           "가짜 쉬는 날 통과": [int(fake), 60], "통과": [r["이름"] for r in rows + found + fresh if r["통과"]], "손실 줄이기": rows, "종목 찾기": found, "새 규칙": fresh, "놓친 종목": miss, "충격": shock}
+           "가짜 쉬는 날 통과": [int(fake), 60], "통과": [r["이름"] for r in rows + found + fresh if r["통과"]], "손실 줄이기": rows, "종목 찾기": found, "새 규칙": fresh, "놓친 종목": miss, "충격": shock, "쏠림과 소외": crowd}
     OUT.write_text(json.dumps(res, ensure_ascii=False, indent=1, default=float), encoding="utf-8")
     say("끝", "가짜", fake, "통과", res["통과"])
 
