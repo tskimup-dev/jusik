@@ -104,7 +104,7 @@ def main():
     k200[base_k] = True
     month = np.array([i + 1 < T and D[i + 1][:6] != D[i][:6] for i in range(T)])[None, :]
     swing = (near >= .93) & rest & up & (wick <= .02) & (vr >= 1.5) & (chg >= .02) & (chg < .10)
-    brk = (c > lag(hi[60])) & (vr >= 1.5) & (chg >= .01)
+    brk = (c > hi[60]) & (vr >= 1.5) & (chg >= .01)
     flow = first((v20 >= v60 * 1.5) & (p20 >= .75) & (c > m[20]) & (chg > 0))
     dip = (c > m[60]) & (p60 >= .67) & (r5 <= -.03) & up & (chg > 0)
     crash = (r5 <= -.07) & up & (chg >= .01)
@@ -118,7 +118,7 @@ def main():
              ("20일선 다시 넘음 → 20일선 깨질 때", cross, TR), ("20일선 다시 넘음 → 10일", cross, dict(sl=.07, hold=10)),
              ("매주 마지막 날 20일 상승 3등까지 → 5일", last & top3(p20) & (c > m[20]), dict(hold=5)), ("매주 마지막 날 60일 상승 3등까지 → 5일", last & top3(p60) & (c > m[20]), dict(hold=5)),
              ("매달 마지막 날 120일 상승 3등까지 → 20일", month & top3(p120) & (c > m[60]), dict(sl=.10, hold=20)), ("매달 마지막 날 60일 상승 3등까지 → 20일", month & top3(p60) & (c > m[60]), dict(sl=.10, hold=20)),
-             ("금요일 60일 새 고점 +2% → 다음 날 아침", (wd == 4)[None, :] & (c > lag(hi[60])) & (chg >= .02), dict(morning=True, hold=1)), ("60일 새 고점 +2% → 다음 날 아침", (c > lag(hi[60])) & (chg >= .02), dict(morning=True, hold=1)),
+             ("금요일 60일 새 고점 +2% → 다음 날 아침", (wd == 4)[None, :] & (c > hi[60]) & (chg >= .02), dict(morning=True, hold=1)), ("60일 새 고점 +2% → 다음 날 아침", (c > hi[60]) & (chg >= .02), dict(morning=True, hold=1)),
              ("코스피200만: 5일 −4% 뒤 첫 상승 → 5일", k200 & (r5 <= -.04) & (chg > 0), dict(hold=5)), ("코스피200만: 20일선 위일 때", k200 & cross, TR)]
 
     def trade(k, i, e):
