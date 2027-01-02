@@ -329,6 +329,11 @@ def main():
         "거래대금 1.2배부터": lambda ns, p: (fr(ns), ab(ns, x1=1.5, x2=1.2)), "거래대금 3배부터": lambda ns, p: (fr(ns), ab(ns, x1=3, x2=3)),
         "A등급만": lambda ns, p: (fr(ns), ab(ns, n2=.95, x2=2., s2=3) & (wick <= .01)), "금요일 +3%부터": lambda ns, p: (fr(ns, up5=.03), ab(ns)), "금요일 +8%부터": lambda ns, p: (fr(ns, up5=.08), ab(ns))}
 
+    r20_, off_ = np.nan_to_num(c / lag(c, 20) - 1), np.nan_to_num(c / m[20] - 1)
+    for nm, cap in {"오늘 +10% 넘게 오른 것 빼기": chg < .10, "오늘 +7% 넘게 오른 것 빼기": chg < .07, "20일 동안 +25% 넘게 오른 것 빼기": r20_ < .25, "20일 동안 +15% 넘게 오른 것 빼기": r20_ < .15,
+                    "20일선 위 15% 넘게 뜬 것 빼기": off_ < .15, "20일선 위 10% 넘게 뜬 것 빼기": off_ < .10}.items():
+        find[nm] = (lambda g: (lambda ns, p: (fr(ns) & g, ab(ns) & g)))(cap)
+
     def shake(make, exs, test):
         """업종 10% 지우기 6번, 거래 20% 빼기 4번, 비용 ±0.2%p"""
         ok, full = 0, [t for s, ex in zip(make(nsec0, P), exs) for t in collect(s, ex)]
@@ -465,11 +470,21 @@ def main():
         for w, (a, b) in W.items():
             r = np.array([t[4] for t in allc if a <= t[0] <= b and g[t[1], t[0]]])
             crowd[nm][w] = {"신호": len(r), "승률": round(100 * float((r > 0).mean()), 1), "한 건": round(float(r.mean()), 2), "+19% 넘게 번 비율": round(100 * float((r >= 19).mean()), 1)} if len(r) else {"신호": 0}
+    r20, off = np.nan_to_num(c / lag(c, 20) - 1), np.nan_to_num(c / m[20] - 1)
+    heat = {"오늘 +2~5%": chg < .05, "오늘 +5~10%": (chg >= .05) & (chg < .10), "오늘 +10% 넘음": chg >= .10, "20일 동안 +10% 아래": r20 < .10, "20일 동안 +10~25%": (r20 >= .10) & (r20 < .25), "20일 동안 +25% 넘음": r20 >= .25,
+            "20일선에서 8% 안쪽": off < .08, "20일선에서 8~15%": (off >= .08) & (off < .15), "20일선에서 15% 넘게 위": off >= .15}
+    late = {}
+    for rn, trs in (("금요일 주도주", Fr), ("종가 신호", Ab)):
+        for nm, g in heat.items():
+            for w, (a, b) in W.items():
+                r = np.array([t[4] for t in trs if a <= t[0] <= b and g[t[1], t[0]]])
+                late.setdefault(rn, {}).setdefault(nm, {})[w] = {"신호": len(r), "승률": round(100 * float((r > 0).mean()), 1), "한 건": round(float(r.mean()), 2)} if len(r) else {"신호": 0}
+    say("이미 많이 오른 정도", {k: {n: {w: (x.get("신호"), x.get("한 건")) for w, x in d.items()} for n, d in e.items()} for k, e in late.items()})
     say("쏠림과 소외", {k: {w: (x.get("신호"), x.get("한 건")) for w, x in d.items()} for k, d in crowd.items()})
 
     res = {"at": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()), "stocks": N, "기간": {w: [D[a], D[b]] for w, (a, b) in W.items()}, "원래": {w: slim(s) for w, s in base.items()},
            "규칙마다": {n: {w: slim(s) for w, s in both(t).items()} for n, t in (("friday", Fr), ("close_ab", Ab))},
-           "가짜 쉬는 날 통과": [int(fake), 60], "통과": [r["이름"] for r in rows + found + fresh if r["통과"]], "손실 줄이기": rows, "종목 찾기": found, "새 규칙": fresh, "놓친 종목": miss, "충격": shock, "쏠림과 소외": crowd}
+           "가짜 쉬는 날 통과": [int(fake), 60], "통과": [r["이름"] for r in rows + found + fresh if r["통과"]], "손실 줄이기": rows, "종목 찾기": found, "새 규칙": fresh, "놓친 종목": miss, "충격": shock, "쏠림과 소외": crowd, "이미 많이 오른 정도": late}
     OUT.write_text(json.dumps(res, ensure_ascii=False, indent=1, default=float), encoding="utf-8")
     say("끝", "가짜", fake, "통과", res["통과"])
 
